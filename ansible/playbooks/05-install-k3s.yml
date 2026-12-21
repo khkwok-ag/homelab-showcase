@@ -1,0 +1,44 @@
+---
+- name: Prepare k3s nodes
+  hosts: k3s_cluster
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Install required apt packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - wget
+          - git
+          - nfs-common
+          - open-iscsi        # Longhorn 需要
+          - jq
+        state: present
+        update_cache: true
+
+    - name: Enable iscsid (for Longhorn)
+      ansible.builtin.systemd:
+        name: iscsid
+        enabled: true
+        state: started
+  
+- name: Install Helm on server node
+  hosts: server
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install Helm via official script
+      ansible.builtin.shell: |
+        curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+
+- name: Install k3s on all nodes
+  hosts: k3s_cluster
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: k3s

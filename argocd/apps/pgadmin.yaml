@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pgadmin  
+  namespace: argocd
+spec:
+  project: argocd-homelab
+  source:
+    repoURL: https://github.com/example-user/homelab.git 
+    targetRevision: HEAD
+    path: kubernetes/pgadmin 
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: postgres   
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true      
+    automated:
+      selfHeal: true
+      prune: true

@@ -1,0 +1,70 @@
+---
+- name: Adjust CPU and RAM allocations for existing k3s VMs
+  hosts: proxmox
+  gather_facts: false
+
+  vars_files:
+    - ../inventory/group_vars/k3s_cluster.yml
+
+  vars:
+    reboot_changed: false
+    shutdown_arch: false
+    vm_targets:
+      pve:
+        - vmid: "{{ k3s_master_vmid }}"
+          name: "{{ k3s_master_hostname }}"
+          cores: "{{ k3s_master_cores }}"
+          memory: "{{ k3s_master_memory }}"
+        - vmid: "{{ k3s_worker1_vmid }}"
+          name: "{{ k3s_worker1_hostname }}"
+          cores: "{{ k3s_worker1_cores }}"
+          memory: "{{ k3s_worker1_memory }}"
+        - vmid: "{{ k3s_worker2_vmid }}"
+          name: "{{ k3s_worker2_hostname }}"
+          cores: "{{ k3s_worker2_cores }}"
+          memory: "{{ k3s_worker2_memory }}"
+      pve1:
+        - vmid: "{{ k3s_worker3_vmid }}"
+          name: "{{ k3s_worker3_hostname }}"
+          cores: "{{ k3s_worker3_cores }}"
+          memory: "{{ k3s_worker3_memory }}"
+      pve2:
+        - vmid: "{{ k3s_worker4_vmid }}"
+          name: "{{ k3s_worker4_hostname }}"
+          cores: "{{ k3s_worker4_cores }}"
+          memory: "{{ k3s_worker4_memory }}"
+
+  tasks:
+    - name: Read current VM config
+      ansible.builtin.command:
+        cmd: "qm config {{ item.vmid }}"
+      loop: "{{ vm_targets[inventory_hostname] | default([]) }}"
+      register: current_configs
+      changed_when: false
+
+    - name: Apply target cores and memory to VMs
+      ansible.builtin.command:
+        cmd: "qm set {{ item.item.vmid }} --cores {{ item.item.cores }} --memory {{ item.item.memory }} --balloon 0"
+      loop: "{{ current_configs.results }}"
+      when: >
+        ('cores: ' ~ item.item.cores) not in item.stdout_lines or
+        ('memory: ' ~ item.item.memory) not in item.stdout_lines
+      register: vm_updated
+      changed_when: true
+
+    - name: Reboot updated VMs when reboot_changed=true
+      ansible.builtin.command:
+        cmd: "qm reboot {{ item.item.item.vmid }}"
+      loop: "{{ vm_updated.results | default([]) }}"
+      when:
+        - reboot_changed | bool
+        - item is changed
+      changed_when: true
+
+    - name: Remind about pending VM reboot if reboot_changed=false
+      ansible.builtin.debug:
+        msg: "VM {{ item.item.item.vmid }} ({{ item.item.item.name }}) updated; reboot it (or re-run with -e reboot_changed=true) for new RAM/CPU to take effect."
+      loop: "{{ vm_updated.results | default([]) }}"
+      when:
+        - not (reboot_changed | bool)
+        - item is changed

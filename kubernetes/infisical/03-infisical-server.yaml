@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infisical
+  namespace: infisical
+  labels:
+    app: infisical
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: infisical
+  template:
+    metadata:
+      labels:
+        app: infisical
+    spec:
+      containers:
+        - name: infisical
+          image: infisical/infisical:latest
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: TZ
+              value: Asia/Hong_Kong
+            - name: SITE_URL
+              value: https://infisical.homelab.example.com
+            - name: REDIS_URL
+              value: redis://infisical-redis.infisical.svc.cluster.local:6379
+            - name: DB_CONNECTION_URI
+              valueFrom:
+                secretKeyRef:
+                  name: infisical-secret
+                  key: DB_CONNECTION_URI
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: infisical-secret
+                  key: ENCRYPTION_KEY
+            - name: AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: infisical-secret
+                  key: AUTH_SECRET
+          ports:
+            - containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /api/status
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/status
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/status
+              port: 8080
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: infisical
+  namespace: infisical
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.162
+spec:
+  type: LoadBalancer
+  selector:
+    app: infisical
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

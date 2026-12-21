@@ -1,0 +1,96 @@
+# 05-immich-server.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: immich-server
+  namespace: immich
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: immich-server
+  template:
+    metadata:
+      labels:
+        app: immich-server
+    spec:
+      securityContext:
+        appArmorProfile:
+          type: Unconfined
+      containers:
+        - name: immich-server
+          image: ghcr.io/immich-app/immich-server:release
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          ports:
+            - containerPort: 2283
+          envFrom:
+            - secretRef:
+                name: immich-secret
+          env:
+            - name: TZ
+              value: "Asia/Hong_Kong"
+            - name: IMMICH_MACHINE_LEARNING_URL
+              value: ""
+          volumeMounts:
+            - name: upload
+              mountPath: /usr/src/app/upload
+            - name: photos
+              mountPath: /mnt/photo-albums/albums   # 同舊 docker 一樣
+            - name: localtime
+              mountPath: /etc/localtime
+              readOnly: true
+          startupProbe:
+            httpGet:
+              path: /api/server/ping
+              port: 2283
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/server/ping
+              port: 2283
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/server/ping
+              port: 2283
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 6
+      volumes:
+        - name: upload
+          persistentVolumeClaim:
+            claimName: immich-upload-pvc
+        - name: photos
+          persistentVolumeClaim:
+            claimName: immich-photos-pvc
+        - name: localtime
+          hostPath:
+            path: /etc/localtime
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: immich-server
+  namespace: immich
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.136
+    #metallb.universe.tf/address-pool: lan-ip-pool   # 改成你的 MetalLB pool 名
+spec:
+  type: LoadBalancer
+  selector:
+    app: immich-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: 2283
+    - name: https
+      port: 443
+      targetPort: 2283   # 如果你有 TLS termination 就改

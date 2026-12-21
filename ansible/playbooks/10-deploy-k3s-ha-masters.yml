@@ -1,0 +1,127 @@
+---
+- name: Deploy k3s-master2 (pve1) and k3s-master3 (pve2) on local-lvm
+  hosts: pve1,pve2
+  gather_facts: false
+
+  vars_files:
+    - ../inventory/group_vars/all.yml
+    - ../inventory/group_vars/k3s_cluster.yml
+
+  vars:
+    cloud_img_path: "/var/lib/vz/template/iso/ubuntu-26.04-server-cloudimg-amd64.img"
+    master_vlan_tag: ""   # 之後切 VLAN 20 時可傳 -e master_vlan_tag=20
+    node_templates:
+      pve1:
+        template_vmid: 9010
+        template_name: "ubuntu-2604-k3s-tpl"
+        vmid: "{{ k3s_master2_vmid }}"
+        hostname: "{{ k3s_master2_hostname }}"
+        ip: "{{ k3s_master2_ip }}"
+        cores: "{{ k3s_master2_cores }}"
+        memory: "{{ k3s_master2_memory }}"
+        disk: "{{ k3s_master2_disk }}"
+      pve2:
+        template_vmid: 9020
+        template_name: "ubuntu-2604-k3s-tpl"
+        vmid: "{{ k3s_master3_vmid }}"
+        hostname: "{{ k3s_master3_hostname }}"
+        ip: "{{ k3s_master3_ip }}"
+        cores: "{{ k3s_master3_cores }}"
+        memory: "{{ k3s_master3_memory }}"
+        disk: "{{ k3s_master3_disk }}"
+
+  tasks:
+    - name: Set per-node master definition
+      ansible.builtin.set_fact:
+        target: "{{ node_templates[inventory_hostname] }}"
+
+    - name: Check if cloud-init template exists on node
+      ansible.builtin.command:
+        cmd: "qm status {{ target.template_vmid }}"
+      register: tpl_status
+      failed_when: false
+      changed_when: false
+
+    - name: Verify Ubuntu cloud image exists locally
+      ansible.builtin.stat:
+        path: "{{ cloud_img_path }}"
+      register: cloud_img
+      failed_when: not cloud_img.stat.exists
+      when: tpl_status.rc != 0
+
+    - name: Create local cloud-init template on local-lvm
+      ansible.builtin.shell: |
+        set -euo pipefail
+        qm create {{ target.template_vmid }} --name {{ target.template_name }} \
+          --memory 2048 --cores 2 --cpu x86-64-v2-AES \
+          --net0 virtio,bridge={{ k3s_vm_bridge }} \
+          --ostype l26 --agent enabled=1 --scsihw virtio-scsi-single
+        qm importdisk {{ target.template_vmid }} {{ cloud_img_path }} {{ k3s_vm_storage }}
+        qm set {{ target.template_vmid }} \
+          --scsi0 {{ k3s_vm_storage }}:vm-{{ target.template_vmid }}-disk-0,discard=on,iothread=1,ssd=1 \
+          --ide2 {{ k3s_vm_storage }}:cloudinit \
+          --boot order=scsi0 \
+          --serial0 socket --vga serial0
+        qm template {{ target.template_vmid }}
+      args:
+        executable: /bin/bash
+      when: tpl_status.rc != 0
+
+    - name: Check if target k3s master VM already exists
+      ansible.builtin.command:
+        cmd: "qm status {{ target.vmid }}"
+      register: vm_status
+      failed_when: false
+      changed_when: false
+
+    - name: Clone template into new k3s master VM on local-lvm
+      ansible.builtin.command:
+        cmd: >
+          qm clone {{ target.template_vmid }} {{ target.vmid }}
+          --name {{ target.hostname }}
+          --storage {{ k3s_vm_storage }}
+          --full 1
+      when: vm_status.rc != 0
+
+    - name: Write SSH public key to temporary file on Proxmox node
+      ansible.builtin.copy:
+        content: "{{ ssh_public_key }}\n"
+        dest: "/tmp/k3s_master_{{ target.vmid }}.pub"
+        mode: "0600"
+      when: vm_status.rc != 0
+
+    - name: Configure hardware, cloud-init, and network for new k3s master
+      ansible.builtin.command:
+        cmd: >
+          qm set {{ target.vmid }}
+          --cores {{ target.cores }}
+          --memory {{ target.memory }}
+          --balloon 0
+          --onboot 1
+          --ciuser ubuntu
+          --sshkeys /tmp/k3s_master_{{ target.vmid }}.pub
+          --ipconfig0 ip={{ target.ip }},gw={{ gateway }}
+          --nameserver {{ dns_server }}
+          --net0 virtio,bridge={{ k3s_vm_bridge }}{% if master_vlan_tag | string | length > 0 %},tag={{ master_vlan_tag }}{% endif %}
+      when: vm_status.rc != 0
+
+    - name: Remove temporary SSH key file
+      ansible.builtin.file:
+        path: "/tmp/k3s_master_{{ target.vmid }}.pub"
+        state: absent
+
+    - name: Resize scsi0 disk on new k3s master
+      ansible.builtin.command:
+        cmd: "qm resize {{ target.vmid }} scsi0 {{ target.disk }}"
+      when: vm_status.rc != 0
+
+    - name: Start new k3s master VM
+      ansible.builtin.command:
+        cmd: "qm start {{ target.vmid }}"
+      when: vm_status.rc != 0 or ('stopped' in vm_status.stdout)
+
+    - name: Wait for SSH on new k3s master
+      ansible.builtin.wait_for:
+        host: "{{ target.ip.split('/')[0] }}"
+        port: 22
+        timeout: 180

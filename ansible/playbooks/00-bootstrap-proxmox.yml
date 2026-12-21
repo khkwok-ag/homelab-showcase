@@ -1,0 +1,77 @@
+---
+- name: Bootstrap Proxmox Host
+  hosts: proxmox
+  gather_facts: true
+
+  roles:
+    - common
+
+  tasks:
+    - name: Remove Proxmox subscription nag
+      ansible.builtin.replace:
+        path: /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+        regexp: "Ext.Msg.show\\(\\{[\\s\\S]*?title: gettext\\('No valid subscription'\\)[\\s\\S]*?\\}\\);"
+        replace: "void(0);"
+      when: false
+      notify: Restart pveproxy
+
+    - name: Remove enterprise repo
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/pve-enterprise.sources
+        state: absent
+
+    - name: Add no-subscription repo
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/pve-no-subscription.list
+        content: |
+          deb http://download.proxmox.com/debian/pve bookworm pve-no-subscription
+        mode: "0644"
+      when: pve_no_subscription_repo | bool
+
+    - name: Remove ceph enterprise repo
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/ceph.sources
+        state: absent
+
+    - name: Update apt cache and upgrade
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        cache_valid_time: 3600
+
+    - name: Install useful packages
+      ansible.builtin.apt:
+        name:
+          - vim
+          - curl
+          - wget
+          - htop
+          - net-tools
+          - dnsutils
+          - nfs-common
+          - python3-pip
+          - python3-proxmoxer
+        state: present
+
+    - name: Configure vmbr0 (main bridge)
+      ansible.builtin.copy:
+        dest: /etc/network/interfaces.d/vmbr0.cfg
+        content: |
+          auto vmbr0
+          iface vmbr0 inet static
+              address 192.168.100.25/24
+              gateway {{ gateway }}
+              bridge-ports {{ pve_bridge_ports }}
+              bridge-stp off
+              bridge-fd 0
+        mode: "0644"
+      notify: Reload networking
+
+  handlers:
+    - name: Restart pveproxy
+      ansible.builtin.service:
+        name: pveproxy
+        state: restarted
+
+    - name: Reload networking
+      ansible.builtin.command: ifreload -a

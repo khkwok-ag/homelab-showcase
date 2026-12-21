@@ -1,0 +1,42 @@
+# Piwigo config PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: piwigo-config-pvc
+  namespace: piwigo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: piwigo-gallery-pv
+spec:
+  capacity:
+    storage: 50Gi        
+  accessModes:
+    - ReadWriteMany
+  nfs:
+    server: 10.20.40.10
+    path: /mnt/Pool1/data/piwigo-gallery   # 改成你 TrueNAS 實際 path
+  persistentVolumeReclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: piwigo-gallery-pvc
+  namespace: piwigo
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+  volumeName: piwigo-gallery-pv
+  storageClassName: ""

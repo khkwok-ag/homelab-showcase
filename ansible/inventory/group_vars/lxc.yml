@@ -1,0 +1,30 @@
+# LXC 共用設定
+lxc_ostemplate: "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst"
+lxc_storage: "local-lvm"
+lxc_unprivileged: true
+lxc_onboot: true
+lxc_memory: 512
+lxc_swap: 512
+lxc_cores: 2
+lxc_disk_size: "8"
+
+# LXC 個別設定
+pihole_vmid: 100
+pihole_hostname: "pihole"
+pihole_ip: "10.20.30.10/24"
+pihole_memory: 512
+pihole_cores: 1
+
+netbird_vmid: 114
+netbird_hostname: "netbird"
+netbird_ip: "10.20.30.16/24"
+netbird_memory: 256
+netbird_cores: 1
+
+npm_vmid: 115
+npm_hostname: "npm"
+npm_ip: "10.20.30.20/24"
+npm_memory: 512
+npm_cores: 1
+
+ansible_python_interpreter: /usr/bin/python3

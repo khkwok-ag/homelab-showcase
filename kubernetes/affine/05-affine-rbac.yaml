@@ -1,0 +1,38 @@
+
+# ==============================================================================
+# RBAC fix for affine wait-for-migration initContainer
+# Grants a dedicated ServiceAccount read-only access to Jobs in the
+# affine namespace so `kubectl get job affine-migration` succeeds.
+# ==============================================================================
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: affine-job-reader
+  namespace: affine
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: affine-job-reader
+  namespace: affine
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: affine-job-reader
+  namespace: affine
+subjects:
+  - kind: ServiceAccount
+    name: affine-job-reader
+    namespace: affine
+roleRef:
+  kind: Role
+  name: affine-job-reader
+  apiGroup: rbac.authorization.k8s.io

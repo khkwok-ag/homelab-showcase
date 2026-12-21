@@ -1,0 +1,20 @@
+# 網絡基礎設定
+gateway: "192.168.100.1"
+dns_server: "10.20.30.10"       # Pi-hole LXC IP (VLAN 30)
+domain: "pve.homelab.example.com"       # 自訂 domain，方便內部解析
+ntp_server: "pool.ntp.org"
+
+# Proxmox node name
+pve_node: "pve"
+pve_api_host: "10.20.10.21"
+pve_api_user: "root@pam"
+# pve_api_password 用 ansible-vault 或 env var，唔好明文
+pve_api_token_id: "ansible-token"
+pve_api_token_secret: "{{ vault_pve_api_token_secret }}"
+pve_storage: "local-lvm"
+
+
+# SSH public key (inject 去所有 VM/LXC)
+ssh_public_key: "{{ lookup('file', '~/.ssh/id_ed25519.pub') }}"
+
+ansible_python_interpreter: /usr/bin/python3

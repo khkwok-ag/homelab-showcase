@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: affine  
+  namespace: argocd
+spec:
+  project: argocd-homelab
+  source:
+    repoURL: https://github.com/example-user/homelab.git 
+    targetRevision: HEAD
+    path: kubernetes/affine
+    directory:
+      exclude: 01-affine-pv-pvc.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: affine
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true      
+    automated:
+      selfHeal: true
+      prune: true

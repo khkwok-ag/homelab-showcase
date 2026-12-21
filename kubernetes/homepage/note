@@ -1,0 +1,31 @@
+helm repo add homepage https://jameswynn.github.io/helm-charts
+helm repo update
+
+kubectl apply -f /homelab/argocd/apps/homepage.yaml
+
+=================OLD===========================================
+helm upgrade --install homepage homepage/homepage \
+  --namespace homepage-2 \
+  --values ~/homelab/kubernetes/homepage-2/homepage-values-2.yaml \
+  --wait --timeout=120s
+=======================================================================
+
+
+update secret key
+=============step 1============
+kubeseal --fetch-cert \
+  --controller-name=sealed-secrets-controller \
+  --controller-namespace=kube-system \
+  > pub-cert.pem
+=============step 2============
+kubectl create secret generic <secret-name> \
+  -n <namespace> \
+  --from-literal=<KEY_1>='<plaintext value 1>' \
+  --from-literal=<KEY_2>='<plaintext value 2>' \
+  --dry-run=client -o yaml > temp-secret.yaml
+=============step 3============
+kubeseal --cert pub-cert.pem --format yaml \
+  --merge-into widgets-credentials-sealed.yaml \
+  < temp-secret.yaml
+=============step 4============
+kubectl apply -f widgets-credentials-sealed.yaml

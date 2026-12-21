@@ -1,0 +1,44 @@
+# ---------------------------------------------------------------------
+# Cron job — Nextcloud background jobs (recommended over "webcron")
+# ---------------------------------------------------------------------
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nextcloud-cron
+  namespace: nextcloud
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchExpressions:
+                      - key: app
+                        operator: In
+                        values: ["nextcloud"]
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: nextcloud-cron
+              image: nextcloud:35.0.2-apache
+              securityContext:
+                runAsUser: 33
+                runAsGroup: 33
+              command: ["php", "-f", "/var/www/html/cron.php"]
+              volumeMounts:
+                - name: nextcloud-apps-data
+                  mountPath: /var/www/html
+                - name: nextcloud-data
+                  mountPath: /mnt/ncdata
+          restartPolicy: OnFailure
+          volumes:
+            - name: nextcloud-apps-data
+              persistentVolumeClaim:
+                claimName: nextcloud-apps-data
+            - name: nextcloud-data
+              persistentVolumeClaim:
+                claimName: nextcloud-data-pvc

@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arr-stack 
+  namespace: argocd
+spec:
+  project: argocd-homelab
+  source:
+    repoURL: https://github.com/example-user/homelab.git 
+    targetRevision: HEAD
+    path: kubernetes/arr-stack 
+    directory:
+      exclude: 00-namespace-pvc.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arr-stack   
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true      
+      - RespectIgnoreDifferences=true
+    automated:
+      selfHeal: true
+      prune: true
+  ignoreDifferences:
+    - kind: PersistentVolumeClaim
+      jsonPointers:
+        - /spec/volumeName
+    - kind: PersistentVolume
+      jqPathExpressions:
+        - "."
+
+      

@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: affine
+  namespace: affine
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: affine
+  template:
+    metadata:
+      labels:
+        app: affine
+    spec:
+      serviceAccountName: affine-job-reader
+      initContainers:
+        - name: wait-for-migration
+          image: bitnami/kubectl:latest
+          command:
+            - sh
+            - -c
+            - |
+              until kubectl get job affine-migration -n affine -o jsonpath='{.status.succeeded}' 2>/dev/null | grep -q 1; do
+                if ! kubectl get job affine-migration -n affine >/dev/null 2>&1; then
+                  echo "affine-migration job not found, assuming migration already applied"; exit 0;
+                fi
+                echo "waiting for affine-migration job to complete..."; sleep 5;
+              done
+      containers:
+        - name: affine
+          image: ghcr.io/toeverything/affine:stable
+          ports:
+            - containerPort: 3010
+          envFrom:
+            - secretRef:
+                name: affine-secret
+            - secretRef:
+                name: affine-private-key
+          volumeMounts:
+            - name: affine-storage
+              mountPath: /root/.affine/storage
+            - name: affine-config
+              mountPath: /root/.affine/config
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3010
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3010
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "2Gi"
+      volumes:
+        - name: affine-storage
+          persistentVolumeClaim:
+            claimName: affine-storage-pvc
+        - name: affine-config
+          persistentVolumeClaim:
+            claimName: affine-config-pvc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: affine
+  namespace: affine
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.141
+spec:
+  type: LoadBalancer
+  selector:
+    app: affine
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3010
+    - name: https
+      port: 443
+      targetPort: 3010

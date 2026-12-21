@@ -1,0 +1,86 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lanraragi
+  namespace: lanraragi
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: lanraragi
+  template:
+    metadata:
+      labels:
+        app: lanraragi
+    spec:
+      containers:
+        - name: lanraragi
+          image: difegue/lanraragi
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          ports:
+            - containerPort: 3000
+          volumeMounts:
+            - name: lrr-content
+              mountPath: /home/koyomi/lanraragi/content
+            - name: lrr-database
+              mountPath: /home/koyomi/lanraragi/database
+            - name: lrr-thumbnails
+              mountPath: /home/koyomi/lanraragi/thumb 
+            - name: localtime
+              mountPath: /etc/localtime
+              readOnly: true
+          livenessProbe:
+            tcpSocket:
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            tcpSocket:
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+      volumes:
+        - name: lrr-content
+          persistentVolumeClaim:
+            claimName: lanraragi-content-pvc
+        - name: lrr-database
+          persistentVolumeClaim:
+            claimName: lanraragi-database-pvc
+        - name: lrr-thumbnails
+          persistentVolumeClaim:
+            claimName: lanraragi-thumbnails-pvc
+        - name: localtime
+          hostPath:
+            path: /etc/localtime
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lanraragi
+  namespace: lanraragi
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.150
+    #metallb.universe.tf/address-pool: lan-ip-pool   # 改成你的 MetalLB pool 名
+spec:
+  type: LoadBalancer
+  selector:
+    app: lanraragi
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+    - name: https
+      port: 443
+      targetPort: 3000   # 如果你有 TLS termination 就改

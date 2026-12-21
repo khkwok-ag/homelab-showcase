@@ -1,0 +1,1244 @@
+
+
+
+
+radarr sonarr lidarr tracearr prowlarr bazarr summary, 係咩嚟?
+
+*Arr Stack 係一套開源媒體自動化工具的統稱，專為 self-hosted 家庭媒體伺服器設計，可以配合 Plex / Jellyfin 使用，實現全自動下載、整理、命名媒體檔案 。
+
+各工具功能速覽
+工具	媒體類型	主要功能
+Sonarr	電視劇 / 動漫	自動監控、下載、重命名劇集；追蹤每集更新 
+Radarr	電影	Sonarr 的電影版，自動尋找並下載最高畫質版本 
+Lidarr	音樂	自動管理音樂收藏，同樣邏輯但針對專輯 / 單曲 
+Prowlarr	索引器管理	集中管理所有 Torrent tracker 和 Usenet indexer，設定一次同步至全部 *arr app 
+Bazarr	字幕	Sonarr / Radarr 的伴侶 app，自動下載對應字幕 
+Tracearr	媒體伺服器監控	Plex / Jellyfin / Emby 的監控平台，提供 real-time analytics、stream map（含地理位置）、帳號共享偵測 
+整體工作流程
+完整的 pipeline 係咁運作 ：
+
+你 喺 Radarr / Sonarr 加入想要的電影或劇集
+
+Prowlarr 負責搜尋所有已設定的 indexer（唔使逐個 app 重複設定）
+
+Radarr / Sonarr 搵到符合畫質要求的檔案後，推送去下載器（qBittorrent、SABnzbd 等）
+
+下載完成後自動改名、整理資料夾結構，通知 Jellyfin / Plex 更新媒體庫
+
+Bazarr 同步自動下載對應字幕
+
+Tracearr 監控邊個用戶喺睇乜、從哪個地點串流、有冇帳號共享
+
+部署建議（針對你的 Homelab）
+你用緊 k3s + Docker，呢套嘢全部都有 Helm chart 或 Docker image，可以用 Helm chart k8s-at-home 部署 。Prowlarr 係最應該先設定的，因為佢係所有 *arr app 的 indexer 單一入口，之後 Radarr / Sonarr 只需 connect 去 Prowlarr 即可 。
+
+Prepared using Claude Sonnet 4.6
+actually what is the source they download the media from?
+Completed 2 steps
+*Arr apps 本身唔直接下載，佢哋係「指揮官」，真正的媒體來源分兩大類：
+
+兩大下載來源
+1. BitTorrent（最常用）
+透過 Prowlarr 搜尋各種 Torrent Tracker（公開或私人 tracker，例如 1337x、RARBG 鏡像等）
+
+搵到符合畫質要求的 .torrent 後，推送去 torrent client（qBittorrent、Transmission、Deluge 等）實際下載
+
+缺點：需要維持 ratio（私人 tracker），速度取決於 seeder 數量
+
+2. Usenet（付費但更快）
+Usenet 係一個古老的分散式新聞群組網絡，現在被人用嚟分享檔案
+
+透過 Prowlarr 搜尋 Usenet Indexer（例如 NZBgeek、nzb.su），搵到 .nzb 檔案後，推送去 Usenet 下載器（SABnzbd、NZBGet）
+
+優點：從中央伺服器下載，速度快、唔需要 upload ratio
+
+缺點：需要同時付費買 Usenet server 訪問權（~$12/月）+ Indexer 訂閱
+
+現代玩法：Real-Debrid
+近年興起用 Real-Debrid 配合 *arr stack ：
+
+Real-Debrid 係一個雲端 cached torrent 服務，熱門檔案已預先下載好喺佢哋伺服器
+
+*arr 搵到 torrent 後，Real-Debrid 即時提供 cached 版本，透過 rclone WebDAV mount 掛載成本地資料夾，幾乎係即時可用，唔需要等下載完成
+
+完整流程總結
+text
+Radarr/Sonarr 想要某電影/劇集
+        ↓
+Prowlarr 搜尋所有 Indexer（Torrent Tracker / Usenet Indexer）
+        ↓
+找到符合條件的檔案
+        ↓
+推送去下載器（qBittorrent / SABnzbd / Real-Debrid）
+        ↓
+下載完成 → 自動改名整理 → Jellyfin/Plex 更新媒體庫
+簡單講，*arr apps 係 orchestrator，唔係下載器，佢哋只係自動化搜尋、篩選、指派下載任務的過程 。
+
+Prepared using Claude Sonnet 4.6
+I know it use torrent client to download the media, but how to find the source ?
+Completed 2 steps
+你問的係 Prowlarr 點搵到 torrent 嚟源頭，重點唔係 torrent 協議本身，而係 Indexer 呢個概念。
+
+Indexer 係咩？
+Indexer 就係一個搜尋引擎 / 資料庫，裡面儲存晒大量 torrent 的 metadata（標題、畫質、大小、magnet link）。Prowlarr 負責搜尋呢啲 indexer，搵到合適的 torrent 後才推去 qBittorrent 下載。
+
+Indexer 的兩大類型
+公開 Indexer（Public Trackers）
+唔需要帳號，直接搜尋，例如：
+
+1337x、YTS（電影主打）、EZTV（劇集主打）
+
+優點：免費、易用
+
+缺點：速度不穩定，seeders 較少，可能有惡意 torrent
+
+私人 Indexer（Private Trackers）
+需要受邀請才能加入的封閉社群，例如：
+
+BTN（BroadcastThe.Net，劇集）、PTP（PassThePopcorn，電影）、RED（Redacted，音樂）
+
+優點：檔案質量高、速度快、命名規範（*arr 識別率高）
+
+缺點：需要維持 upload ratio，邀請制入場門檻高
+
+完整搜尋流程
+text
+你喺 Radarr 加入「Inception (2010)」
+        ↓
+Prowlarr 向所有已設定的 Indexer 發出搜尋請求
+        ↓
+各 Indexer 返回符合條件的 torrent 列表
+（例如：Inception.2010.2160p.BluRay.x265 - 45GB）
+        ↓
+Radarr 根據你設定的 Quality Profile 篩選最佳版本
+        ↓
+將 Magnet Link 推送去 qBittorrent
+        ↓
+qBittorrent 連接 P2P swarm 開始下載
+關鍵理解
+Prowlarr = 搜尋層，qBittorrent = 下載層，兩者分工明確 。Prowlarr 本質上係代你去多個「torrent 搜尋網站」同時搜尋，省去手動上網搵 .torrent 檔案的步驟。
+
+Prepared using Claude Sonnet 4.6
+helm repo add bjw-s https://bjw-s.github.io/helm-charts helm repo update
+呢個其他人helm repo, 有冇一啲係official
+
+坦白講：*arr 系列完全冇官方 Helm chart，連 LinuxServer.io（官方 Docker image 維護者）都只提供 Docker image，唔做 Helm chart 。
+
+實際情況
+Kubernetes 部署 *arr 嘅生態係咁：
+
+選項	維護者	狀態	建議
+bjw-s app-template	社群（前 k8s-at-home 核心成員）	✅ 活躍維護	⭐ 最推薦
+k8s-at-home charts	社群	❌ 已 deprecated 
+唔好用
+Raw YAML manifests	你自己寫	✅ 完全控制	進階用戶
+Artifact Hub 散chart	各路人馬	⚠️ 良莠不齊	風險高
+點解 bjw-s app-template 係最好選擇
+bjw-s/app-template 唔係針對某個 app 的 chart，而係一個通用 Kubernetes workload template 。佢就係原 k8s-at-home 社群解散後，核心維護者重新起的項目，係目前 self-hosted Kubernetes 社群的實際標準（de facto standard）。
+
+官方 Docker image（lscr.io/linuxserver/...）係 "official"，Helm chart 層面冇官方一說，所以 bjw-s 係現時最接近「官方認可」的社群方案。
+
+另一個更簡單的替代方案係直接寫 raw Kubernetes manifest（Deployment + Service + Ingress + PVC），完全唔依賴任何第三方 Helm repo，你想要的話我可以幫你整一份。
+
+Prepared using Claude Sonnet 4.6
+兩個都俾我比較下
+
+好，以 Radarr 做例子，兩個方式並排比較：
+
+Raw Kubernetes Manifest
+text
+# radarr.yaml — 一個檔案搞掂
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radarr
+  namespace: arr-stack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: radarr
+  template:
+    metadata:
+      labels:
+        app: radarr
+    spec:
+      containers:
+        - name: radarr
+          image: lscr.io/linuxserver/radarr:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 7878
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /media
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: radarr-config-pvc
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radarr
+  namespace: arr-stack
+spec:
+  selector:
+    app: radarr
+  ports:
+    - port: 7878
+      targetPort: 7878
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: radarr
+  namespace: arr-stack
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: radarr.yourdomain.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: radarr
+                port:
+                  number: 7878
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: radarr-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+bash
+kubectl apply -f radarr.yaml
+bjw-s app-template (Helm)
+text
+# radarr/values.yaml
+controllers:
+  main:
+    containers:
+      main:
+        image:
+          repository: lscr.io/linuxserver/radarr
+          tag: latest
+        env:
+          PUID: "1000"
+          PGID: "1000"
+          TZ: "Asia/Hong_Kong"
+service:
+  main:
+    ports:
+      http:
+        port: 7878
+ingress:
+  main:
+    enabled: true
+    className: traefik
+    hosts:
+      - host: radarr.yourdomain.com
+        paths:
+          - path: /
+            service:
+              name: main
+              port: http
+persistence:
+  config:
+    enabled: true
+    storageClass: longhorn
+    size: 1Gi
+    globalMounts:
+      - path: /config
+  media:
+    existingClaim: media-pvc
+    globalMounts:
+      - path: /media
+bash
+helm install radarr bjw-s/app-template \
+  -n arr-stack \
+  -f radarr/values.yaml
+直接比較
+維度	Raw Manifest	bjw-s app-template
+依賴	零，純 k8s 原生	需要 Helm + 外部 repo
+程式碼量	多（~60行）	少（~25行）
+升級方式	kubectl apply -f	helm upgrade
+Rollback	手動	helm rollback 一個指令
+可讀性	清晰，所見即所得	抽象，需理解 template 邏輯
+Git 版本控制	✅ 直接 commit yaml	✅ commit values.yaml
+跨 app 一致性	每個 app 要自己寫	所有 app 用同一套格式
+學習曲線	低（純 k8s 知識）	需額外了解 chart schema
+外部依賴風險	無	repo 消失就冇 chart
+我的建議
+你已經係進階用戶，Raw Manifest 更透明、更 portable，完全唔受制於第三方 repo
+
+但如果你打算之後加多個 app（Sonarr、Lidarr、Bazarr...），Helm 可以大幅減少重複 YAML
+
+實際上最多人係用 Raw Manifest + Kustomize 做 overlay，兼得兩者優點
+
+想我幫你整一份完整 arr-stack 的 Raw Manifest 定 Helm values 全套？
+
+Prepared using Claude Sonnet 4.6
+幫我整 Raw Manifest 全套
+Completed 5 steps
+
+$ mkdir -p ~/arr-stack && cat > /dev/null << 'EOF'
+planning structure
+EOF
+echo "ready"
+ready
+
+$ mkdir -p ~/arr-stack
+
+# media-pvc.yaml
+cat > ~/arr-stack/00-namespace-pvc.yaml << 'EOF'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arr-stack
+---
+# Shared media storage — used by all *arr apps + qBittorrent
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: longhorn   # <-- change to your storageClass (e.g. nfs-client)
+  resources:
+    requests:
+      storage: 500Gi
+EOF
+
+# prowlarr
+cat > ~/arr-stack/01-prowlarr.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prowlarr
+  namespace: arr-stack
+  labels:
+    app: prowlarr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prowlarr
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: prowlarr
+    spec:
+      containers:
+        - name: prowlarr
+          image: lscr.io/linuxserver/prowlarr:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 9696
+          volumeMounts:
+            - name: config
+              mountPath: /config
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 9696
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: prowlarr-config-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prowlarr-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prowlarr
+  namespace: arr-stack
+spec:
+  selector:
+    app: prowlarr
+  ports:
+    - name: http
+      port: 9696
+      targetPort: 9696
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prowlarr
+  namespace: arr-stack
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: prowlarr.yourdomain.com   # <-- change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prowlarr
+                port:
+                  number: 9696
+EOF
+
+# sonarr
+cat > ~/arr-stack/02-sonarr.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sonarr
+  namespace: arr-stack
+  labels:
+    app: sonarr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sonarr
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: sonarr
+    spec:
+      containers:
+        - name: sonarr
+          image: lscr.io/linuxserver/sonarr:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 8989
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /media
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8989
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: sonarr-config-pvc
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sonarr-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sonarr
+  namespace: arr-stack
+spec:
+  selector:
+    app: sonarr
+  ports:
+    - name: http
+      port: 8989
+      targetPort: 8989
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sonarr
+  namespace: arr-stack
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: sonarr.yourdomain.com   # <-- change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sonarr
+                port:
+                  number: 8989
+EOF
+
+# radarr
+cat > ~/arr-stack/03-radarr.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radarr
+  namespace: arr-stack
+  labels:
+    app: radarr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: radarr
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: radarr
+    spec:
+      containers:
+        - name: radarr
+          image: lscr.io/linuxserver/radarr:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 7878
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /media
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 7878
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: radarr-config-pvc
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: radarr-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radarr
+  namespace: arr-stack
+spec:
+  selector:
+    app: radarr
+  ports:
+    - name: http
+      port: 7878
+      targetPort: 7878
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: radarr
+  namespace: arr-stack
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: radarr.yourdomain.com   # <-- change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: radarr
+                port:
+                  number: 7878
+EOF
+
+# lidarr
+cat > ~/arr-stack/04-lidarr.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lidarr
+  namespace: arr-stack
+  labels:
+    app: lidarr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lidarr
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: lidarr
+    spec:
+      containers:
+        - name: lidarr
+          image: lscr.io/linuxserver/lidarr:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 8686
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /media
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8686
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: lidarr-config-pvc
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lidarr-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lidarr
+  namespace: arr-stack
+spec:
+  selector:
+    app: lidarr
+  ports:
+    - name: http
+      port: 8686
+      targetPort: 8686
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lidarr
+  namespace: arr-stack
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: lidarr.yourdomain.com   # <-- change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: lidarr
+                port:
+                  number: 8686
+EOF
+
+# bazarr
+cat > ~/arr-stack/05-bazarr.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bazarr
+  namespace: arr-stack
+  labels:
+    app: bazarr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bazarr
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: bazarr
+    spec:
+      containers:
+        - name: bazarr
+          image: lscr.io/linuxserver/bazarr:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 6767
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /media
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 6767
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: bazarr-config-pvc
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bazarr-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bazarr
+  namespace: arr-stack
+spec:
+  selector:
+    app: bazarr
+  ports:
+    - name: http
+      port: 6767
+      targetPort: 6767
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bazarr
+  namespace: arr-stack
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: bazarr.yourdomain.com   # <-- change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: bazarr
+                port:
+                  number: 6767
+EOF
+
+# qbittorrent
+cat > ~/arr-stack/06-qbittorrent.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qbittorrent
+  namespace: arr-stack
+  labels:
+    app: qbittorrent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: qbittorrent
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: qbittorrent
+    spec:
+      containers:
+        - name: qbittorrent
+          image: lscr.io/linuxserver/qbittorrent:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+            - name: WEBUI_PORT
+              value: "8080"
+          ports:
+            - containerPort: 8080
+              name: webui
+            - containerPort: 6881
+              name: torrent-tcp
+              protocol: TCP
+            - containerPort: 6881
+              name: torrent-udp
+              protocol: UDP
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: downloads
+              mountPath: /media/downloads
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: qbittorrent-config-pvc
+        - name: downloads
+          persistentVolumeClaim:
+            claimName: media-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qbittorrent-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qbittorrent
+  namespace: arr-stack
+spec:
+  selector:
+    app: qbittorrent
+  ports:
+    - name: webui
+      port: 8080
+      targetPort: 8080
+    - name: torrent-tcp
+      port: 6881
+      targetPort: 6881
+      protocol: TCP
+    - name: torrent-udp
+      port: 6881
+      targetPort: 6881
+      protocol: UDP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qbittorrent
+  namespace: arr-stack
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: qbit.yourdomain.com   # <-- change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: qbittorrent
+                port:
+                  number: 8080
+EOF
+
+# README
+cat > ~/arr-stack/README.md << 'EOF'
+# *Arr Stack — Raw Kubernetes Manifests
+
+## File Structure
+
+| File | Contents |
+|------|----------|
+| 00-namespace-pvc.yaml | Namespace + shared media PVC |
+| 01-prowlarr.yaml | Prowlarr (indexer manager) — port 9696 |
+| 02-sonarr.yaml | Sonarr (TV shows) — port 8989 |
+| 03-radarr.yaml | Radarr (movies) — port 7878 |
+| 04-lidarr.yaml | Lidarr (music) — port 8686 |
+| 05-bazarr.yaml | Bazarr (subtitles) — port 6767 |
+| 06-qbittorrent.yaml | qBittorrent (downloader) — port 8080 |
+
+## Before Applying
+
+1. Replace all `yourdomain.com` with your actual domain
+2. Replace `longhorn` storageClassName if different (e.g. `nfs-client`, `local-path`)
+3. Adjust `storage: 500Gi` in 00-namespace-pvc.yaml to your actual disk size
+
+## Deploy Order
+
+```bash
+kubectl apply -f 00-namespace-pvc.yaml
+kubectl apply -f 01-prowlarr.yaml
+kubectl apply -f 02-sonarr.yaml
+kubectl apply -f 03-radarr.yaml
+kubectl apply -f 04-lidarr.yaml
+kubectl apply -f 05-bazarr.yaml
+kubectl apply -f 06-qbittorrent.yaml
+```
+
+Or all at once:
+```bash
+kubectl apply -f .
+```
+
+## Post-Deploy: Internal DNS (k8s cluster DNS)
+
+Use these URLs when connecting apps to each other inside the cluster:
+
+| App | Internal URL |
+|-----|-------------|
+| Prowlarr | http://prowlarr.arr-stack.svc.cluster.local:9696 |
+| Sonarr | http://sonarr.arr-stack.svc.cluster.local:8989 |
+| Radarr | http://radarr.arr-stack.svc.cluster.local:7878 |
+| Lidarr | http://lidarr.arr-stack.svc.cluster.local:8686 |
+| Bazarr | http://bazarr.arr-stack.svc.cluster.local:6767 |
+| qBittorrent | http://qbittorrent.arr-stack.svc.cluster.local:8080 |
+
+## Configuration Order (After Deploy)
+
+1. qBittorrent → change default password, set download path to /media/downloads
+2. Prowlarr → add Indexers (public: 1337x, YTS, EZTV)
+3. Prowlarr → Settings > Apps > add Sonarr, Radarr, Lidarr (use internal DNS above)
+4. Sonarr/Radarr/Lidarr → Settings > Download Clients > add qBittorrent
+5. Bazarr → Settings > Sonarr & Radarr > connect both
+
+## Media Folder Convention
+
+All apps share the same PVC mounted at /media:
+```
+/media/
+├── downloads/    ← qBittorrent downloads here
+├── tv/           ← Sonarr moves completed TV shows here
+├── movies/       ← Radarr moves completed movies here
+└── music/        ← Lidarr moves completed music here
+```
+EOF
+
+echo "All files created:"
+ls -la ~/arr-stack/
+All files created:
+total 40
+drwxr-xr-x 2 user user 4096 Jun  3 13:22 .
+drwx------ 6 user user 4096 Jun  3 13:21 ..
+-rw-r--r-- 1 user user  392 Jun  3 13:22 00-namespace-pvc.yaml
+-rw-r--r-- 1 user user 1875 Jun  3 13:22 01-prowlarr.yaml
+-rw-r--r-- 1 user user 1995 Jun  3 13:22 02-sonarr.yaml
+-rw-r--r-- 1 user user 1995 Jun  3 13:22 03-radarr.yaml
+-rw-r--r-- 1 user user 1995 Jun  3 13:22 04-lidarr.yaml
+-rw-r--r-- 1 user user 1995 Jun  3 13:22 05-bazarr.yaml
+-rw-r--r-- 1 user user 2354 Jun  3 13:22 06-qbittorrent.yaml
+-rw-r--r-- 1 user user 2322 Jun  3 13:22 README.md
+
+$ cd ~/ && zip -r arr-stack.zip arr-stack/
+echo "zip created: $(du -sh arr-stack.zip)"
+zip created: 
+/bin/bash: line 1: zip: command not found
+du: cannot access 'arr-stack.zip': No such file or directory
+
+$ cd ~/ && tar -czf arr-stack.tar.gz arr-stack/
+echo "created: $(du -sh arr-stack.tar.gz)"
+created: 4.0K	arr-stack.tar.gz
+
+
+README
+Document
+
+00-namespace-pvc.yaml
+YAML
+
+01-prowlarr.yaml
+YAML
+
+02-sonarr.yaml
+YAML
+
+03-radarr.yaml
+YAML
+
+04-lidarr.yaml
+YAML
+
+05-bazarr.yaml
+YAML
+
+06-qbittorrent.yaml
+YAML
+README
+*Arr Stack — Raw Kubernetes Manifests
+File Structure
+File	Contents
+00-namespace-pvc.yaml	Namespace + shared media PVC
+01-prowlarr.yaml	Prowlarr (indexer manager) — port 9696
+02-sonarr.yaml	Sonarr (TV shows) — port 8989
+03-radarr.yaml	Radarr (movies) — port 7878
+04-lidarr.yaml	Lidarr (music) — port 8686
+05-bazarr.yaml	Bazarr (subtitles) — port 6767
+06-qbittorrent.yaml	qBittorrent (downloader) — port 8080
+Before Applying
+Replace all yourdomain.com with your actual domain
+
+Replace longhorn storageClassName if different (e.g. nfs-client, local-path)
+
+Adjust storage: 500Gi in 00-namespace-pvc.yaml to your actual disk size
+
+Deploy Order
+bash
+kubectl apply -f 00-namespace-pvc.yaml
+kubectl apply -f 01-prowlarr.yaml
+kubectl apply -f 02-sonarr.yaml
+kubectl apply -f 03-radarr.yaml
+kubectl apply -f 04-lidarr.yaml
+kubectl apply -f 05-bazarr.yaml
+kubectl apply -f 06-qbittorrent.yaml
+Or all at once:
+
+bash
+kubectl apply -f .
+Post-Deploy: Internal DNS (k8s cluster DNS)
+Use these URLs when connecting apps to each other inside the cluster:
+
+App	Internal URL
+Prowlarr	http://prowlarr.arr-stack.svc.cluster.local:9696
+Sonarr	http://sonarr.arr-stack.svc.cluster.local:8989
+Radarr	http://radarr.arr-stack.svc.cluster.local:7878
+Lidarr	http://lidarr.arr-stack.svc.cluster.local:8686
+Bazarr	http://bazarr.arr-stack.svc.cluster.local:6767
+qBittorrent	http://qbittorrent.arr-stack.svc.cluster.local:8080
+Configuration Order (After Deploy)
+qBittorrent → change default password, set download path to /media/downloads
+
+Prowlarr → add Indexers (public: 1337x, YTS, EZTV)
+
+Prowlarr → Settings > Apps > add Sonarr, Radarr, Lidarr (use internal DNS above)
+
+Sonarr/Radarr/Lidarr → Settings > Download Clients > add qBittorrent
+
+Bazarr → Settings > Sonarr & Radarr > connect both
+
+Media Folder Convention
+All apps share the same PVC mounted at /media:
+
+text
+/media/
+├── downloads/    ← qBittorrent downloads here
+├── tv/           ← Sonarr moves completed TV shows here
+├── movies/       ← Radarr moves completed movies here
+└── music/        ← Lidarr moves completed music here
+
+Currently open
+全套 8 個檔案已上傳！以下係使用說明：
+
+部署前必改的地方
+每個 yaml 有 兩個位 需要改：
+
+bash
+# 1. 換晒所有 domain（全部檔案）
+sed -i 's/yourdomain.com/你的domain.com/g' ~/arr-stack/*.yaml
+
+# 2. 如果唔係用 Longhorn，換 storageClass
+sed -i 's/longhorn/你的storageClass/g' ~/arr-stack/*.yaml
+部署順序
+bash
+# 按順序 apply（Prowlarr 先起，其他依賴佢）
+kubectl apply -f 00-namespace-pvc.yaml
+kubectl apply -f 01-prowlarr.yaml
+kubectl apply -f 02-sonarr.yaml
+kubectl apply -f 03-radarr.yaml
+kubectl apply -f 04-lidarr.yaml
+kubectl apply -f 05-bazarr.yaml
+kubectl apply -f 06-qbittorrent.yaml
+
+# 睇 pod 狀態
+kubectl get pods -n arr-stack -w
+跑起後連線用呢啲 internal DNS
+App	內部 URL（cluster 內用）
+Prowlarr	http://prowlarr.arr-stack.svc.cluster.local:9696
+Sonarr	http://sonarr.arr-stack.svc.cluster.local:8989
+Radarr	http://radarr.arr-stack.svc.cluster.local:7878
+qBittorrent	http://qbittorrent.arr-stack.svc.cluster.local:8080
+Media 資料夾結構
+所有 app 共用同一個 media-pvc，掛載在 /media，建議手動建立子資料夾：
+
+bash
+# 進入任何一個 pod 建立資料夾
+kubectl exec -n arr-stack deploy/sonarr -- mkdir -p /media/tv /media/movies /media/music /media/downloads
+每個 yaml 都有加 strategy: Recreate，確保 stateful app 唔會出現兩個 pod 同時搶 PVC 的問題。
+
+Prepared using Claude Sonnet 4.6
+Follow-ups
+
+幫我加 gluetun VPN sidecar 落 qbittorrent
+
+點樣係 Prowlarr 加 indexer
+
+Sonarr Radarr 點連 Prowlarr 同 qBittorrent
+
+
+README
+
+
+
+# *Arr Stack — Raw Kubernetes Manifests
+
+## File Structure
+
+| File | Contents |
+|------|----------|
+| 00-namespace-pvc.yaml | Namespace + shared media PVC |
+| 01-prowlarr.yaml | Prowlarr (indexer manager) — port 9696 |
+| 02-sonarr.yaml | Sonarr (TV shows) — port 8989 |
+| 03-radarr.yaml | Radarr (movies) — port 7878 |
+| 04-lidarr.yaml | Lidarr (music) — port 8686 |
+| 05-bazarr.yaml | Bazarr (subtitles) — port 6767 |
+| 06-qbittorrent.yaml | qBittorrent (downloader) — port 8080 |
+
+## Before Applying
+
+1. Replace all `yourdomain.com` with your actual domain
+2. Replace `longhorn` storageClassName if different (e.g. `nfs-client`, `local-path`)
+3. Adjust `storage: 500Gi` in 00-namespace-pvc.yaml to your actual disk size
+
+## Deploy Order
+
+```bash
+kubectl apply -f 00-namespace-pvc.yaml
+kubectl apply -f 01-prowlarr.yaml
+kubectl apply -f 02-sonarr.yaml
+kubectl apply -f 03-radarr.yaml
+kubectl apply -f 04-lidarr.yaml
+kubectl apply -f 05-bazarr.yaml
+kubectl apply -f 06-qbittorrent.yaml
+```
+
+Or all at once:
+```bash
+kubectl apply -f .
+```
+
+## Post-Deploy: Internal DNS (k8s cluster DNS)
+
+Use these URLs when connecting apps to each other inside the cluster:
+
+| App | Internal URL |
+|-----|-------------|
+| Prowlarr | http://prowlarr.arr-stack.svc.cluster.local:9696 |
+| Sonarr | http://sonarr.arr-stack.svc.cluster.local:8989 |
+| Radarr | http://radarr.arr-stack.svc.cluster.local:7878 |
+| Lidarr | http://lidarr.arr-stack.svc.cluster.local:8686 |
+| Bazarr | http://bazarr.arr-stack.svc.cluster.local:6767 |
+| qBittorrent | http://qbittorrent.arr-stack.svc.cluster.local:8080 |
+
+## Configuration Order (After Deploy)
+
+1. qBittorrent → change default password, set download path to /media/downloads
+2. Prowlarr → add Indexers (public: 1337x, YTS, EZTV)
+3. Prowlarr → Settings > Apps > add Sonarr, Radarr, Lidarr (use internal DNS above)
+4. Sonarr/Radarr/Lidarr → Settings > Download Clients > add qBittorrent
+5. Bazarr → Settings > Sonarr & Radarr > connect both
+
+## Media Folder Convention
+
+All apps share the same PVC mounted at /media:
+```
+/media/
+├── downloads/    ← qBittorrent downloads here
+├── tv/           ← Sonarr moves completed TV shows here
+├── movies/       ← Radarr moves completed movies here
+└── music/        ← Lidarr moves completed music here
+```

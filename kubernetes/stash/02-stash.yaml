@@ -1,0 +1,91 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stash
+  namespace: stash
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: stash
+  template:
+    metadata:
+      labels:
+        app: stash
+    spec:
+      containers:
+        - name: stash
+          image: stashapp/stash:latest
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          ports:
+            - containerPort: 9999
+          env:
+            - name: STASH_CONFIG_FILE
+              value: "/config/config.yml"
+            - name: STASH_STASH
+              value: "/data/"
+            - name: STASH_GENERATED
+              value: "/config/generated/"
+            - name: STASH_METADATA
+              value: "/config/metadata/"
+            - name: STASH_CACHE
+              value: "/config/cache/"
+            - name: STASH_BLOBS_PATH
+              value: "/config/blobs/"
+            - name: STASH_PORT
+              value: "9999"
+            - name: TZ
+              value: "Etc/UTC"
+          volumeMounts:
+            - name: stash-content
+              mountPath: /data
+            - name: stash-config
+              mountPath: /config
+          livenessProbe:
+            httpGet:
+              path: /api/info
+              port: 9999
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/info
+              port: 9999
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: stash-content
+          persistentVolumeClaim:
+            claimName: stash-content-pvc
+        - name: stash-config
+          persistentVolumeClaim:
+            claimName: stash-config-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stash
+  namespace: stash
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.151
+    #metallb.universe.tf/address-pool: lan-ip-pool   # 改成你的 MetalLB pool 名
+spec:
+  type: LoadBalancer
+  selector:
+    app: stash
+  ports:
+    - name: http
+      port: 80
+      targetPort: 9999
+    - name: https
+      port: 443
+      targetPort: 9999   # 如果你有 TLS termination 就改

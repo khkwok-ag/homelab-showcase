@@ -1,0 +1,19 @@
+nfs:
+  server: 10.20.40.10
+  path: /mnt/Pool3/smb-share
+
+storageClass:
+  name: truenas-smb-share
+  defaultClass: false
+  reclaimPolicy: Delete
+  allowVolumeExpansion: true
+  archiveOnDelete: false
+  pathPattern: "${.PVC.namespace}/${.PVC.name}"
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi

@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stirling-pdf
+  namespace: stirling-pdf
+  labels:
+    app: stirling-pdf
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: stirling-pdf
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: stirling-pdf
+    spec:
+      securityContext:
+        appArmorProfile:
+          type: Unconfined
+      containers:
+        - name: stirling-pdf
+          image: stirlingtools/stirling-pdf:latest
+          env:
+            - name: TZ
+              value: "Asia/Hong_Kong"
+            - name: DISABLE_ADDITIONAL_FEATURES
+              value: "true"
+            - name: LANGS
+              value: "en_GB"
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: configs
+              mountPath: /configs
+          startupProbe:
+            httpGet:
+              path: /api/v1/info/status
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/v1/info/status
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/info/status
+              port: 8080
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+      volumes:
+        - name: configs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stirling-pdf
+  namespace: stirling-pdf
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.160
+spec:
+  type: LoadBalancer
+  selector:
+    app: stirling-pdf
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

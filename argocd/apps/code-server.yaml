@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: code-server  
+  namespace: argocd
+spec:
+  project: argocd-homelab
+  source:
+    repoURL: https://github.com/example-user/homelab.git 
+    targetRevision: HEAD
+    path: kubernetes/code-server
+    directory:
+      exclude: 01-code-server-pvc.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: code-server   
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true      
+    automated:
+      selfHeal: true
+      prune: true

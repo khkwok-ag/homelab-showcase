@@ -1,0 +1,105 @@
+---
+- name: Create k3s VMs from Cloud-Init Template
+  hosts: proxmox
+  gather_facts: false
+
+  vars_files:
+    - ../inventory/group_vars/vault.yml
+    - ../inventory/group_vars/proxmox.yml
+    - ../inventory/group_vars/k3s_cluster.yml
+
+  vars:
+    k3s_vms:
+      - vmid: "{{ k3s_master_vmid }}"
+        hostname: "{{ k3s_master_hostname }}"
+        ip: "{{ k3s_master_ip }}"
+        cores: "{{ k3s_master_cores }}"
+        memory: "{{ k3s_master_memory }}"
+        disk: "{{ k3s_master_disk }}"
+      - vmid: "{{ k3s_worker1_vmid }}"
+        hostname: "{{ k3s_worker1_hostname }}"
+        ip: "{{ k3s_worker1_ip }}"
+        cores: "{{ k3s_worker1_cores }}"
+        memory: "{{ k3s_worker1_memory }}"
+        disk: "{{ k3s_worker1_disk }}"
+      - vmid: "{{ k3s_worker2_vmid }}"
+        hostname: "{{ k3s_worker2_hostname }}"
+        ip: "{{ k3s_worker2_ip }}"
+        cores: "{{ k3s_worker2_cores }}"
+        memory: "{{ k3s_worker2_memory }}"
+        disk: "{{ k3s_worker2_disk }}"
+
+  tasks:
+    - name: Clone Cloud-Init template for k3s VMs
+      community.proxmox.proxmox_kvm:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        clone: "ubuntu-2404-cloudinit"    # 你嘅 template name
+        vmid: "{{ k3s_vm_template }}"
+        newid: "{{ item.vmid }}"
+        name: "{{ item.hostname }}"
+        storage: "{{ k3s_vm_storage }}"
+        full: true
+        state: present
+      loop: "{{ k3s_vms }}"
+      retries: 10
+      delay: 10
+      register: result
+      until: result is not failed
+
+    - name: Configure k3s VM hardware + cloud-init
+      community.proxmox.proxmox_kvm:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ item.vmid }}"
+        cores: "{{ item.cores }}"
+        memory: "{{ item.memory }}"
+        ipconfig:
+          ipconfig0: "ip={{ item.ip }},gw={{ gateway }}"
+        nameservers:
+          - "{{ dns_server }}"
+        sshkeys: "{{ ssh_public_key }}"
+        ciuser: ubuntu
+        update: true
+        state: present
+      loop: "{{ k3s_vms }}"
+
+    - name: Resize disk for k3s VMs
+      community.proxmox.proxmox_disk:
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ item.vmid }}"
+        disk: scsi0
+        size: "{{ item.disk }}"
+        state: resized
+      loop: "{{ k3s_vms }}"
+
+    - name: Start k3s VMs
+      community.proxmox.proxmox_kvm:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ item.vmid }}"
+        state: started
+      loop: "{{ k3s_vms }}"
+
+    - name: Wait for k3s VMs SSH
+      ansible.builtin.wait_for:
+        host: "{{ item.ip.split('/')[0] }}"
+        port: 22
+        timeout: 120
+      loop: "{{ k3s_vms }}"

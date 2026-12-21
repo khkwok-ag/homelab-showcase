@@ -1,0 +1,32 @@
+#kubeseal CLI installation
+
+KUBESEAL_VERSION="0.37.0"
+wget https://github.com/bitnami-labs/sealed-secrets/releases/download/v${KUBESEAL_VERSION}/kubeseal-${KUBESEAL_VERSION}-linux-amd64.tar.gz
+
+tar -xzf kubeseal-${KUBESEAL_VERSION}-linux-amd64.tar.gz kubeseal
+sudo mv kubeseal /usr/local/bin/
+kubeseal --version
+
+
+
+# 生成普通 secret yaml（唔 apply）
+kubectl create secret generic wireguard-config \
+  --namespace arr-stack \
+  --from-file=wg0.conf=./vpn-7-RLVzgQWR.conf \
+  --dry-run=client -o yaml > wireguard-secret.yaml
+  
+
+# 用 cluster public key 加密
+kubeseal --format yaml \
+  --cert ~/homelab/sealed-secrets-public.pem \
+  < wireguard-secret.yaml \
+  > wireguard-secret-sealed.yaml
+
+# decode base64 secret
+kubectl get secret wireguard-config -n arr-stack -o json | \
+  python3 -c "
+import sys, json, base64
+data = json.load(sys.stdin)
+for k, v in data['data'].items():
+    print(f'{k}: {base64.b64decode(v).decode()}')
+"

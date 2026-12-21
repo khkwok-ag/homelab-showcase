@@ -1,0 +1,117 @@
+---
+- name: Deploy OPNsense VMs on Proxmox (idempotent, multi-site reusable)
+  hosts: proxmox
+  gather_facts: false
+
+  vars:
+    # --- Site-level defaults (override via -e @site-vars.yml or inventory) ---
+    opnsense_iso_name: "OPNsense-26.7-dvd-amd64.iso"
+    opnsense_iso_dir: "/var/lib/vz/template/iso"
+    opnsense_iso_storage: "local"
+    # Optional: set opnsense_iso_url for fresh sites, or opnsense_iso_source_host to copy within cluster
+    opnsense_iso_url: ""
+    opnsense_iso_source_host: "pve2"
+
+    opnsense_default_storage: "local-lvm"
+    opnsense_default_cores: 2
+    opnsense_default_memory: 2048
+    opnsense_default_disk_gb: 32
+    opnsense_default_wan_bridge: "vmbr0"
+    opnsense_default_lan_bridge: "vmbr0"
+    opnsense_start_on_create: true
+
+    # --- Define one or more OPNsense VMs for this site ---
+    opnsense_instances:
+      - node: "pve1"
+        vmid: 300
+        name: "OPNsense-01"
+        wan_tag: ""      # Empty = untagged/VLAN 1
+        lan_tag: ""      # Empty = Trunk (configure VLANs inside OPNsense)
+      - node: "pve2"
+        vmid: 301
+        name: "OPNsense-02"
+        wan_tag: ""
+        lan_tag: ""
+
+  tasks:
+    - name: Filter OPNsense instances assigned to this Proxmox node
+      ansible.builtin.set_fact:
+        node_opnsense_vms: "{{ opnsense_instances | selectattr('node', 'equalto', inventory_hostname) | list }}"
+
+    - name: End play for nodes without OPNsense instances
+      ansible.builtin.meta: end_host
+      when: node_opnsense_vms | length == 0
+
+    - name: Check if OPNsense ISO exists on node
+      ansible.builtin.stat:
+        path: "{{ opnsense_iso_dir }}/{{ opnsense_iso_name }}"
+      register: iso_stat
+
+    - name: Download OPNsense ISO from URL if configured and missing
+      ansible.builtin.get_url:
+        url: "{{ opnsense_iso_url }}"
+        dest: "{{ opnsense_iso_dir }}/{{ opnsense_iso_name }}"
+        mode: "0644"
+        timeout: 600
+      when:
+        - not iso_stat.stat.exists
+        - opnsense_iso_url | length > 0
+
+    - name: Copy OPNsense ISO from cluster source host if missing
+      ansible.builtin.command:
+        cmd: >
+          scp -o StrictHostKeyChecking=no
+          root@{{ hostvars[opnsense_iso_source_host].ansible_host }}:{{ opnsense_iso_dir }}/{{ opnsense_iso_name }}
+          {{ opnsense_iso_dir }}/{{ opnsense_iso_name }}
+      when:
+        - not iso_stat.stat.exists
+        - opnsense_iso_url | length == 0
+        - opnsense_iso_source_host | length > 0
+        - inventory_hostname != opnsense_iso_source_host
+        - opnsense_iso_source_host in hostvars
+
+    - name: Ensure OPNsense ISO is present before creating VMs
+      ansible.builtin.stat:
+        path: "{{ opnsense_iso_dir }}/{{ opnsense_iso_name }}"
+      register: iso_final
+      failed_when: not iso_final.stat.exists
+
+    - name: Check existing OPNsense VM status (idempotent, never destroys existing VMs)
+      ansible.builtin.command:
+        cmd: "qm status {{ item.vmid }}"
+      loop: "{{ node_opnsense_vms }}"
+      register: opn_statuses
+      failed_when: false
+      changed_when: false
+
+    - name: Create OPNsense VM if it does not exist
+      ansible.builtin.shell: |
+        set -euo pipefail
+        qm create {{ item.item.vmid }} \
+          --name {{ item.item.name }} \
+          --ostype other \
+          --cpu x86-64-v2-AES \
+          --cores {{ item.item.cores | default(opnsense_default_cores) }} \
+          --memory {{ item.item.memory | default(opnsense_default_memory) }} \
+          --balloon 0 \
+          --onboot 1 \
+          --agent enabled=1 \
+          --scsihw virtio-scsi-single \
+          --scsi0 {{ item.item.storage | default(opnsense_default_storage) }}:{{ item.item.disk_gb | default(opnsense_default_disk_gb) }},discard=on,iothread=1,ssd=1 \
+          --ide2 {{ opnsense_iso_storage }}:iso/{{ opnsense_iso_name }},media=cdrom \
+          --boot "order=scsi0;ide2" \
+          --net0 virtio,bridge={{ item.item.wan_bridge | default(opnsense_default_wan_bridge) }}{% if (item.item.wan_tag | default('') | string | length) > 0 %},tag={{ item.item.wan_tag }}{% endif %} \
+          --net1 virtio,bridge={{ item.item.lan_bridge | default(opnsense_default_lan_bridge) }}{% if (item.item.lan_tag | default('') | string | length) > 0 %},tag={{ item.item.lan_tag }}{% endif %} \
+          --serial0 socket --vga std
+      args:
+        executable: /bin/bash
+      loop: "{{ opn_statuses.results }}"
+      when: item.rc != 0
+
+    - name: Start newly created OPNsense VM
+      ansible.builtin.command:
+        cmd: "qm start {{ item.item.vmid }}"
+      loop: "{{ opn_statuses.results }}"
+      when:
+        - item.rc != 0
+        - opnsense_start_on_create | bool

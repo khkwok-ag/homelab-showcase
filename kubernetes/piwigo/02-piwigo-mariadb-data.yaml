@@ -1,0 +1,13 @@
+# MariaDB PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: piwigo-mariadb-data-pvc
+  namespace: piwigo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 5Gi

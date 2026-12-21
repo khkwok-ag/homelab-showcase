@@ -1,0 +1,90 @@
+---
+- name: Create Ubuntu 24.04 Cloud-Init Template
+  hosts: proxmox
+  gather_facts: false
+  
+  vars_files:
+    - ../inventory/group_vars/vault.yml
+    - ../inventory/group_vars/proxmox.yml
+  vars:
+    template_vmid: 9000
+    template_name: "ubuntu-2404-cloudinit"
+    ubuntu_image_url: "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
+    ubuntu_image_dest: "/tmp/noble-server-cloudimg-amd64.img"
+    template_storage: "local-lvm"
+    template_cores: 2
+    template_memory: 2048
+    template_bridge: "vmbr0"
+
+  tasks:
+    - name: Download Ubuntu 24.04 cloud image
+      ansible.builtin.get_url:
+        url: "{{ ubuntu_image_url }}"
+        dest: "{{ ubuntu_image_dest }}"
+        mode: "0644"
+        timeout: 300
+
+    - name: Destroy existing template if exists
+      community.proxmox.proxmox_kvm:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ template_vmid }}"
+        state: absent
+        force: true
+      ignore_errors: true
+
+    - name: Create base VM for template
+      community.proxmox.proxmox_kvm:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ template_vmid }}"
+        name: "{{ template_name }}"
+        cores: "{{ template_cores }}"
+        memory: "{{ template_memory }}"
+        net:
+          net0: "virtio,bridge={{ template_bridge }}"
+        ostype: l26
+        agent: "enabled=1"
+        ide:
+          ide2: "{{ template_storage }}:cloudinit"
+        boot: "order=scsi0"
+
+        
+        serial:
+          serial0: socket
+        vga: serial0
+        state: present
+
+    - name: Import cloud image disk to VM
+      ansible.builtin.command:
+        cmd: >
+          qm importdisk {{ template_vmid }}
+          {{ ubuntu_image_dest }}
+          {{ template_storage }}
+      changed_when: true
+
+    - name: Attach imported disk as scsi0
+      ansible.builtin.command:
+        cmd: >
+          qm set {{ template_vmid }}
+          --scsihw virtio-scsi-pci
+          --scsi0 {{ template_storage }}:vm-{{ template_vmid }}-disk-0
+      changed_when: true
+
+    - name: Convert VM to template
+      ansible.builtin.command:
+        cmd: qm template {{ template_vmid }}
+      changed_when: true
+
+    - name: Clean up downloaded image
+      ansible.builtin.file:
+        path: "{{ ubuntu_image_dest }}"
+        state: absent

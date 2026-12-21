@@ -1,0 +1,172 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qbittorrent
+  namespace: arr-stack
+  labels:
+    app: qbittorrent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: qbittorrent
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: qbittorrent
+    spec:
+      dnsPolicy: None
+      dnsConfig:
+        nameservers:
+          - 127.0.0.1
+        searches:
+          - arr-stack.svc.cluster.local
+          - svc.cluster.local
+          - cluster.local
+          - homelab.example.com
+        options:
+          - name: ndots
+            value: "1" 
+      initContainers:
+        - name: sysctl
+          image: busybox
+          securityContext:
+            privileged: true
+          command: ["sysctl", "-w", "net.ipv4.conf.all.src_valid_mark=1"]
+      containers:
+        - name: gluetun
+          image: qmcgaw/gluetun:latest
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN"]   # 必須，否則無法建立 tun interface
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                - /bin/sh
+                - -c
+                - "(ip rule del table 51820; ip -6 rule del table 51820) || true"
+          env:
+            - name: VPN_SERVICE_PROVIDER
+              value: custom
+            - name: VPN_TYPE
+              value: wireguard
+            - name: WIREGUARD_CONF
+              value: /gluetun/wireguard/wg0.conf
+            - name: FIREWALL_OUTBOUND_SUBNETS
+              value: "10.42.0.0/16,10.43.0.0/16,192.168.100.0/24"
+            - name: FIREWALL_INPUT_PORTS
+              value: "8080,6881"
+            - name: DNS_UPSTREAM_IPV6
+              value: "off"
+            - name: IPV6
+              value: "off"
+            - name: WIREGUARD_ALLOWED_IPS
+              value: "0.0.0.0/0"
+          volumeMounts:
+            - name: wireguard-config
+              mountPath: /gluetun/wireguard/wg0.conf
+              subPath: wg0.conf
+              readOnly: true
+            - name: gluetun-data
+              mountPath: /gluetun
+
+        - name: qbittorrent
+          image: lscr.io/linuxserver/qbittorrent:latest
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+          env:
+            - name: PUID
+              value: "3000"
+            - name: PGID
+              value: "100"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+            - name: WEBUI_PORT
+              value: "8080"
+          ports:
+            - containerPort: 8080
+              name: webui
+            - containerPort: 6881
+              name: torrent-tcp
+              protocol: TCP
+            - containerPort: 6881
+              name: torrent-udp
+              protocol: UDP
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /media
+            - name: confidential
+              mountPath: /confidential
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: qbittorrent-config-pvc
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-pvc
+        - name: confidential
+          persistentVolumeClaim:
+            claimName: confidential-pvc
+        - name: gluetun-data
+          emptyDir: {}
+        - name: wireguard-config      
+          secret:
+            secretName: wireguard-config
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qbittorrent-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qbittorrent
+  namespace: arr-stack
+  annotations:
+    metallb.universe.tf/address-pool: lan-ip-pool
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.147
+spec:
+  type: LoadBalancer
+  selector:
+    app: qbittorrent
+  ports:
+    - name: webui-http
+      port: 80
+      targetPort: 8080
+    - name: webui-https
+      port: 443
+      targetPort: 8080
+    - name: torrent-tcp
+      port: 6881
+      targetPort: 6881
+      protocol: TCP
+    - name: torrent-udp
+      port: 6881
+      targetPort: 6881
+      protocol: UDP

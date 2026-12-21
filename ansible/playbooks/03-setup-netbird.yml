@@ -1,0 +1,12 @@
+---
+- name: Setup NetBird Agent
+  hosts: netbird
+  gather_facts: true
+
+  vars_files:
+    - ../inventory/group_vars/vault.yml
+    - ../inventory/group_vars/proxmox.yml
+
+  roles:
+    - common
+    - netbird

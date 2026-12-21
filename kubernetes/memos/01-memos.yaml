@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memos
+  namespace: memos
+  labels:
+    app: memos
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: memos
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: memos
+    spec:
+      containers:
+        - name: memos
+          image: neosmemo/memos:stable
+          env:
+            - name: TZ
+              value: "Asia/Hong_Kong"
+            - name: MEMOS_PORT
+              value: "5230"
+            - name: MEMOS_INSTANCE_URL
+              value: "https://memos.homelab.example.com"
+          ports:
+            - containerPort: 5230
+          volumeMounts:
+            - name: data
+              mountPath: /var/opt/memos
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 5230
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 5230
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5230
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: memos-data-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: memos-data-pvc
+  namespace: memos
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: memos
+  namespace: memos
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.157
+spec:
+  type: LoadBalancer
+  selector:
+    app: memos
+  ports:
+    - name: http
+      port: 80
+      targetPort: 5230

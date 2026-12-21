@@ -1,0 +1,27 @@
+---
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install common packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - wget
+      - vim
+      - ca-certificates
+      - gnupg
+      - lsb-release
+      - unattended-upgrades
+    state: present
+
+- name: Set timezone to Asia/Hong_Kong
+  community.general.timezone:
+    name: Asia/Hong_Kong
+
+- name: Enable unattended upgrades
+  ansible.builtin.service:
+    name: unattended-upgrades
+    state: started
+    enabled: true

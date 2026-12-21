@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whisparr
+  namespace: arr-stack
+  labels:
+    app: whisparr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: whisparr
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: whisparr
+    spec:
+      containers:
+        - name: whisparr
+          image: ghcr.io/hotio/whisparr:latest
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          env:
+            - name: PUID
+              value: "3000"
+            - name: PGID
+              value: "100"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 6969
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: confidential
+              mountPath: /confidential
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 6969
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: whisparr-config-pvc
+        - name: confidential
+          persistentVolumeClaim:
+            claimName: confidential-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: whisparr-config-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whisparr
+  namespace: arr-stack
+  annotations:
+    metallb.universe.tf/address-pool: lan-ip-pool
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.149
+spec:
+  type: LoadBalancer
+  selector:
+    app: whisparr
+  ports:
+    - name: http
+      port: 80
+      targetPort: 6969 
+    - name: https
+      port: 443
+      targetPort: 6969 

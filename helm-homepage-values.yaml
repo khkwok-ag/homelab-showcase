@@ -1,0 +1,686 @@
+image:
+  repository: ghcr.io/gethomepage/homepage
+  tag: latest
+
+serviceAccount:
+  create: true
+  name: homepage
+
+env:
+  HOMEPAGE_ALLOWED_HOSTS: "10.20.20.128,10.20.20.128:80,home.homelab.example.com"
+envFrom:
+  - secretRef:
+      name: widgets-credentials
+
+service:
+  main:
+    type: LoadBalancer
+    loadBalancerIP: 10.20.20.128
+    ports:
+      http:
+        port: 80
+        targetPort: 3000
+      https:
+        port: 443
+        targetPort: 3000
+
+persistence:
+  logs:
+    enabled: true
+    type: emptyDir
+    mountPath: /app/config/logs
+  photos:
+    enabled: true
+    type: nfs
+    server: "10.20.40.10"
+    path: /mnt/Pool1/data/homepage-images
+    readOnly: true
+    mountPath: /app/public/images
+
+config:
+  settings:
+    title: HomeLab
+    favicon: /images/icon.png
+    theme: dark
+    color: slate
+    headerStyle: boxed
+    fullWidth: true
+    useEqualHeights: true
+    disableCollapse: true
+    hideErrors: true
+    background:
+      type: image
+      image: /images/bg.gif
+      opacity: 50
+      dim: 50
+    cardBlur: sm
+    layout:
+      Compute & Storage:
+        tab: Infrastructure
+        style: row
+        columns: 4
+      Cluster & Platform:
+        tab: Infrastructure
+        style: row
+        columns: 4
+      Network & Security:
+        tab: Network
+        style: row
+        columns: 6
+      Observability & Access:
+        tab: Network
+        style: row
+        columns: 5
+      Streaming & Arr:
+        tab: Media
+        style: row
+        columns: 5
+      Cloud & Galleries:
+        tab: Media
+        style: row
+        columns: 4
+      Workspace & Docs:
+        tab: Workspace
+        style: row
+        columns: 5
+      AI, Dev & Daily:
+        tab: Workspace
+        style: row
+        columns: 4
+    providers:
+      longhorn:
+        url: http://longhorn-frontend.longhorn-system.svc.cluster.local
+
+  bookmarks: []
+
+  # 服務卡片（顯示在儀表板主區域）
+  services:
+    - Compute & Storage:
+        - Truenas:
+            icon: truenas-scale.svg
+            href: https://truenas.homelab.example.com
+            description: NAS
+            siteMonitor: https://truenas.homelab.example.com/ui/sessions/signin
+            widget:
+              type: truenas
+              url: https://truenas.homelab.example.com
+              key: "{{HOMEPAGE_VAR_TRUENAS_KEY}}"
+              enablePools: true
+              nasType: scale
+        - Proxmox 0:
+            icon: proxmox.svg
+            href: https://pve.homelab.example.com
+            description: Virtual Environment
+            siteMonitor: https://pve.homelab.example.com
+            widget:
+              type: proxmox
+              url: https://pve.homelab.example.com
+              username: homepage@pam!homepage
+              password: "{{HOMEPAGE_VAR_PROXMOX_KEY}}"
+              node: pve
+        - Proxmox 1:
+            icon: proxmox.svg
+            href: https://pve1.homelab.example.com
+            description: Virtual Environment
+            siteMonitor: https://pve1.homelab.example.com
+            widget:
+              type: proxmox
+              url: https://pve1.homelab.example.com
+              username: homepage@pam!homepage
+              password: "{{HOMEPAGE_VAR_PROXMOX_KEY}}"
+              node: pve1
+        - Proxmox 2:
+            icon: proxmox.svg
+            href: https://pve2.homelab.example.com
+            description: Virtual Environment
+            siteMonitor: https://pve2.homelab.example.com
+            widget:
+              type: proxmox
+              url: https://pve2.homelab.example.com
+              username: homepage@pam!homepage
+              password: "{{HOMEPAGE_VAR_PROXMOX_KEY}}"
+              node: pve2
+
+    - Cluster & Platform:
+        - Argocd:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/argo-cd.svg
+            href: https://argocd.homelab.example.com
+            description: GitOps CD
+            siteMonitor: http://argocd-server.argocd.svc.cluster.local
+            widget:
+              type: argocd
+              url: http://argocd-server.argocd.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_ARGOCD_KEY}}"
+        - Authentik:
+            icon: authentik.svg
+            href: https://authentik.homelab.example.com
+            description: Identity Provider
+            siteMonitor: https://authentik.homelab.example.com
+            widget:
+              type: authentik
+              url: https://authentik.homelab.example.com
+              key: "{{HOMEPAGE_VAR_AUTHENTIK_KEY}}"
+              version: 2
+        - Headlamp:
+            icon: headlamp.svg
+            href: https://headlamp.homelab.example.com
+            description: Cluster Management
+            siteMonitor: http://headlamp.headlamp.svc.cluster.local
+            widget:
+              type: prometheusmetric
+              url: https://prometheus.homelab.example.com
+              refreshInterval: 10000
+              metrics:
+                - label: Nodes Up
+                  query: count(up{job="k3s-nodes"} == 1)
+                  format:
+                    type: number
+                - label: CPU Usage
+                  query: (1 - avg(rate(node_cpu_seconds_total{job="k3s-nodes",mode="idle"}[5m]))) * 100
+                  format:
+                    type: percent
+                    options:
+                      maximumFractionDigits: 1
+                - label: Memory Used
+                  query: (1 - sum(node_memory_MemAvailable_bytes{job="k3s-nodes"}) / sum(node_memory_MemTotal_bytes{job="k3s-nodes"})) * 100
+                  format:
+                    type: percent
+                    options:
+                      maximumFractionDigits: 1
+        - Longhorn:
+            icon: longhorn.svg
+            href: https://longhorn.homelab.example.com
+            description: Distributed Storage
+            siteMonitor: http://longhorn-frontend.longhorn-system.svc.cluster.local
+        - Garage:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/garage.svg
+            href: https://garage.homelab.example.com
+            description: S3 object storage
+            siteMonitor: https://garage.homelab.example.com
+        - Hubble:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons/svg/cilium-hubble.svg
+            href: https://hubble.homelab.example.com
+            description: Observability Platform
+            siteMonitor: http://hubble-ui.kube-system.svc.cluster.local
+        - Pgadmin:
+            icon: pgadmin.svg
+            href: https://pgadmin.homelab.example.com
+            description: PostgreSQL Management
+            siteMonitor: http://pgadmin.postgres.svc.cluster.local
+        - Redisinsight:
+            icon: redis.svg
+            href: https://redisinsight.homelab.example.com
+            description: Redis Management
+            siteMonitor: http://redisinsight-service.redis.svc.cluster.local
+
+    - Network & Security:
+        - OPNsense 01:
+            icon: opnsense.svg
+            href: https://opnsense01.homelab.example.com
+            description: Firewall Primary
+            siteMonitor: https://opnsense01.homelab.example.com/ui/themes/cicada/build/images/favicon.png
+            widget:
+              type: opnsense
+              url: https://opnsense01.homelab.example.com
+              username: "{{HOMEPAGE_VAR_OPNSENSE_KEY}}"
+              password: "{{HOMEPAGE_VAR_OPNSENSE_SECRET}}"
+              wan: opt3
+        - OPNsense 02:
+            icon: opnsense.svg
+            href: https://opnsense02.homelab.example.com
+            description: Firewall Backup
+            siteMonitor: https://opnsense02.homelab.example.com/ui/themes/cicada/build/images/favicon.png
+            widget:
+              type: opnsense
+              url: https://opnsense02.homelab.example.com
+              username: "{{HOMEPAGE_VAR_OPNSENSE_KEY}}"
+              password: "{{HOMEPAGE_VAR_OPNSENSE_SECRET}}"
+              wan: opt3
+        - Openwrt:
+            icon: openwrt.svg
+            href: https://openwrt.homelab.example.com
+            description: Homelab Gateway
+            siteMonitor: https://openwrt.homelab.example.com
+            widget:
+              type: openwrt
+              url: https://openwrt.homelab.example.com
+              username: homepage
+              password: "{{HOMEPAGE_VAR_OPENWRT_PASSWORD}}"
+              interfaceName: wan1
+        - NPM:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons/svg/nginx-proxy-manager.svg
+            href: https://npm.homelab.example.com
+            description: Nginx Proxy Manager
+            siteMonitor: https://npm.homelab.example.com
+            widget:
+              type: npm
+              url: https://npm.homelab.example.com
+              username: "{{HOMEPAGE_VAR_NPM_USERNAME}}"
+              password: "{{HOMEPAGE_VAR_NPM_PASSWORD}}"
+        - Cloudflare:
+            icon: cloudflare.svg
+            href: https://dash.cloudflare.com
+            description: Cloudflare Dashboard
+        - Netbird:
+            icon: netbird.svg
+            href: https://app.netbird.io/networks
+            description: Zero Trust
+        - QSW-L3205:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons/svg/qnap.svg
+            href: https://qsw.homelab.example.com
+            description: Homelab Switch
+            siteMonitor: https://qsw.homelab.example.com
+        - Pihole 1:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pi-hole.svg
+            href: https://pihole1.homelab.example.com/admin/login
+            description: Local DNS 1
+            siteMonitor: https://pihole1.homelab.example.com
+            widget:
+              type: pihole
+              url: https://pihole1.homelab.example.com
+              version: 6
+              key: "{{HOMEPAGE_VAR_PIHOLE_KEY}}"
+        - Pihole 2:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pi-hole.svg
+            href: https://pihole2.homelab.example.com/admin/login
+            description: Local DNS 2
+            siteMonitor: https://pihole2.homelab.example.com
+            widget:
+              type: pihole
+              url: https://pihole2.homelab.example.com
+              version: 6
+              key: "{{HOMEPAGE_VAR_PIHOLE_KEY}}"
+        - Pihole 3:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pi-hole.svg
+            href: https://pihole3.homelab.example.com/admin/login
+            description: Local DNS 3
+            siteMonitor: https://pihole3.homelab.example.com
+            widget:
+              type: pihole
+              url: https://pihole3.homelab.example.com
+              version: 6
+              key: "{{HOMEPAGE_VAR_PIHOLE_KEY}}"
+        - Netgear:
+            icon: netgear.svg
+            href: https://netgear.homelab.example.com
+            description: Home Gateway
+            siteMonitor: https://netgear.homelab.example.com
+        - HP Printer:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/hp.svg
+            href: https://printer.homelab.example.com
+            description: HP ENVY 6000
+            siteMonitor: https://printer.homelab.example.com
+
+    - Observability & Access:
+        - Uptime Kuma:
+            icon: uptime-kuma.svg
+            href: https://kuma.homelab.example.com
+            description: Uptime Monitoring
+            siteMonitor: https://kuma.homelab.example.com
+            widget:
+              type: uptimekuma
+              url: https://kuma.homelab.example.com
+              slug: default
+        - Prometheus:
+            icon: prometheus.svg
+            href: https://prometheus.homelab.example.com
+            description: Metrics Collection
+            siteMonitor: https://prometheus.homelab.example.com
+            widget:
+              type: prometheus
+              url: https://prometheus.homelab.example.com
+        - Grafana:
+            icon: grafana.svg
+            href: https://grafana.homelab.example.com
+            description: Monitoring Dashboards
+            siteMonitor: https://grafana.homelab.example.com
+            widget:
+              type: grafana
+              url: https://grafana.homelab.example.com
+              headers:
+                Authorization: "Bearer {{HOMEPAGE_VAR_GRAFANA_KEY}}"
+        - Termix:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/termix.svg
+            href: https://termix.homelab.example.com
+            description: Terminal Management
+            siteMonitor: https://termix.homelab.example.com
+            widget:
+              type: customapi
+              url: https://termix.homelab.example.com/health
+              mappings:
+                - field: status
+                  label: Status
+                  format: text
+        - Vaultwarden:
+            icon: vaultwarden.svg
+            href: https://vaultwarden.homelab.example.com
+            description: Password Manager
+            siteMonitor: https://vaultwarden.homelab.example.com
+            widget:
+              type: customapi
+              url: https://vaultwarden.homelab.example.com/api/config
+              mappings:
+                - field: version
+                  label: Version
+                  format: text
+                - field: settings.disableUserRegistration
+                  label: Reg Disabled
+                  format: text
+        - Infisical:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/infisical.svg
+            href: https://infisical.homelab.example.com
+            description: Secrets Management
+            siteMonitor: http://infisical.infisical.svc.cluster.local/api/status
+
+    - Streaming & Arr:
+        - Jellyfin:
+            icon: jellyfin.svg
+            href: https://jellyfin.homelab.example.com
+            description: Media Server
+            siteMonitor: http://jellyfin.arr-stack.svc.cluster.local
+            widget:
+              type: jellyfin
+              url: http://jellyfin.arr-stack.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_JELLYFIN_KEY}}"
+              version: 2
+              enableBlocks: true
+              enableNowPlaying: true
+        - Seerr:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/seerr.svg
+            href: https://seerr.homelab.example.com
+            description: Media Request Manager
+            siteMonitor: http://seerr.arr-stack.svc.cluster.local/api/v1/status
+        - Navidrome:
+            icon: navidrome.svg
+            href: https://navidrome.homelab.example.com
+            description: Music Server
+            siteMonitor: http://navidrome.arr-stack.svc.cluster.local/ping
+        - Pinchflat:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/pinchflat.png
+            href: https://pinchflat.homelab.example.com
+            description: YouTube Downloader
+            siteMonitor: http://pinchflat.arr-stack.svc.cluster.local/healthcheck
+        - Netflix:
+            icon: netflix.svg
+            href: https://www.netflix.com
+            description: Netflix
+        - YouTube:
+            icon: youtube.svg
+            href: https://www.youtube.com
+            description: YouTube
+        - Prowlarr:
+            icon: prowlarr.svg
+            href: https://prowlarr.homelab.example.com
+            description: Indexer Manager
+            siteMonitor: http://prowlarr.arr-stack.svc.cluster.local
+            widget:
+              type: prowlarr
+              url: http://prowlarr.arr-stack.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_PROWLARR_KEY}}"
+        - Sonarr:
+            icon: sonarr.svg
+            href: https://sonarr.homelab.example.com
+            description: Personal TV Recorder
+            siteMonitor: http://sonarr.arr-stack.svc.cluster.local
+            widget:
+              type: sonarr
+              url: http://sonarr.arr-stack.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_SONARR_KEY}}"
+        - Radarr:
+            icon: radarr.svg
+            href: https://radarr.homelab.example.com
+            description: Personal Movie Recorder
+            siteMonitor: http://radarr.arr-stack.svc.cluster.local
+            widget:
+              type: radarr
+              url: http://radarr.arr-stack.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_RADARR_KEY}}"
+        - Lidarr:
+            icon: lidarr.svg
+            href: https://lidarr.homelab.example.com
+            description: Music Collection Manager
+            siteMonitor: http://lidarr.arr-stack.svc.cluster.local
+            widget:
+              type: lidarr
+              url: http://lidarr.arr-stack.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_LIDARR_KEY}}"
+        - Bazarr:
+            icon: bazarr.svg
+            href: https://bazarr.homelab.example.com
+            description: Subtitles Manager
+            siteMonitor: http://bazarr.arr-stack.svc.cluster.local
+            widget:
+              type: bazarr
+              url: http://bazarr.arr-stack.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_BAZARR_KEY}}"
+        - Whisparr:
+            icon: whisparr.svg
+            href: https://whisparr.homelab.example.com
+            description: Personal Video Recorder
+            siteMonitor: http://whisparr.arr-stack.svc.cluster.local
+            widget:
+              type: customapi
+              url: http://whisparr.arr-stack.svc.cluster.local/api/v3/queue/status
+              headers:
+                X-Api-Key: "{{HOMEPAGE_VAR_WHISPARR_KEY}}"
+              mappings:
+                - field: totalCount
+                  label: Queued
+                  format: number
+                - field: unknownCount
+                  label: Unknown
+                  format: number
+        - Qbittorrent:
+            icon: qbittorrent.svg
+            href: https://qbit.homelab.example.com
+            description: Torrent Downloader
+            siteMonitor: http://qbittorrent.arr-stack.svc.cluster.local
+            widget:
+              type: qbittorrent
+              url: http://qbittorrent.arr-stack.svc.cluster.local
+
+    - Cloud & Galleries:
+        - Nextcloud:
+            icon: nextcloud.svg
+            href: https://nextcloud.homelab.example.com
+            description: Private Cloud
+            siteMonitor: http://nextcloud.nextcloud.svc.cluster.local/status.php
+            widget:
+              type: nextcloud
+              url: http://nextcloud.nextcloud.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_NEXTCLOUD_KEY}}"
+        - GoogleDrive:
+            icon: google-drive.svg
+            href: https://drive.google.com
+            description: Google Drive
+        - Mega:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/mega.svg
+            href: https://mega.nz
+            description: Mega Cloud Storage
+        - Immich:
+            icon: immich.svg
+            href: https://immich.homelab.example.com
+            description: Private Album
+            siteMonitor: http://immich-server.immich.svc.cluster.local/api/server/ping
+            widget:
+              type: immich
+              url: http://immich-server.immich.svc.cluster.local
+              fields: ["users", "photos", "videos", "storage"]
+              key: "{{HOMEPAGE_VAR_IMMICH_KEY}}"
+              version: 2
+        - Piwigo:
+            icon: piwigo.svg
+            href: https://piwigo.homelab.example.com
+            description: Private Album
+            siteMonitor: http://piwigo.piwigo.svc.cluster.local
+            widget:
+              type: customapi
+              url: http://piwigo.piwigo.svc.cluster.local/ws.php?format=json&method=pwg.categories.getImages&recursive=true&per_page=1
+              mappings:
+                - field: result.paging.total_count
+                  label: Photos
+                  format: number
+        - LANraragi:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/lanraragi.png
+            href: https://lanraragi.homelab.example.com
+            description: Private Album
+            siteMonitor: http://lanraragi.lanraragi.svc.cluster.local
+            widget:
+              type: customapi
+              url: http://lanraragi.lanraragi.svc.cluster.local/api/info
+              headers:
+                Authorization: "Bearer {{HOMEPAGE_VAR_LANRARAGI_KEY}}"
+              mappings:
+                - field: total_archives
+                  label: Archives
+                  format: number
+                - field: total_pages_read
+                  label: Pages Read
+                  format: number
+                - field: version
+                  label: Version
+                  format: text
+        - stash:
+            icon: stash.svg
+            href: https://stash.homelab.example.com
+            description: Private Video
+            siteMonitor: http://stash.stash.svc.cluster.local
+            widget:
+              type: stash
+              url: http://stash.stash.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_STASH_KEY}}"
+
+    - Workspace & Docs:
+        - Notion:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/notion-light.svg
+            href: https://app.notion.com/p/f1335ad2520a4de0a69d4c1c78cdb986?v=45b60854a06d49c496c15282a2c1cd5a
+            description: Workspace
+        - Docmost:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons/svg/docmost.svg
+            href: https://docmost.homelab.example.com
+            description: Wiki and Documentation
+            siteMonitor: http://docmost.docmost.svc.cluster.local
+        - Affine:
+            icon: affine.svg
+            href: https://affine.homelab.example.com
+            description: All-in-one Workspace
+            siteMonitor: http://affine.affine.svc.cluster.local
+        - Stirling PDF:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons/svg/stirling-pdf.svg
+            href: https://pdf.homelab.example.com
+            description: PDF Toolbox
+            siteMonitor: http://stirling-pdf.stirling-pdf.svc.cluster.local/api/v1/info/status
+        - Paperless:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/paperless.svg
+            href: https://paperless.homelab.example.com/
+            description: Document Management System
+            siteMonitor: http://paperless-web.paperless.svc.cluster.local
+            widget:
+              type: paperlessngx
+              url: http://paperless-web.paperless.svc.cluster.local
+              key: "{{HOMEPAGE_VAR_PAPERLESS_KEY}}"
+        - DrawIO:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/draw-io.svg
+            href: https://drawio.homelab.example.com
+            description: Draw IO
+            siteMonitor: https://drawio.homelab.example.com
+        - Memos:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/memos.svg
+            href: https://memos.homelab.example.com
+            description: Quick Notes & Memos
+            siteMonitor: http://memos.memos.svc.cluster.local/healthz
+
+    - AI, Dev & Daily:
+        - VSCode:
+            icon: https://images.icon-icons.com/2107/PNG/512/file_type_vscode_icon_130084.png
+            href: https://code.homelab.example.com
+            description: Code Server
+            siteMonitor: http://code-server.code-server.svc.cluster.local
+        - GitHub:
+            icon: github.svg
+            href: https://github.com/example-user
+            description: example-user's GitHub
+        - ComfyUI:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/comfyui.svg
+            href: https://comfyui.homelab.example.com
+            description: Comfy UI
+            siteMonitor: https://comfyui.homelab.example.com
+        - Open WebUI:
+            icon: open-webui.svg
+            href: https://openwebui.homelab.example.com
+            description: AI Chat Interface
+            siteMonitor: http://open-webui.open-webui.svc.cluster.local/health
+        - Hermes:
+            icon: mdi-robot
+            href: https://hermes.homelab.example.com
+            description: Automation Assistant
+            siteMonitor: https://hermes.homelab.example.com
+        - Homebox:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/homebox.svg
+            href: https://homebox.homelab.example.com
+            description: Home Inventory Manager
+            siteMonitor: http://homebox.homebox.svc.cluster.local
+        - Gemini:
+            icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/google-gemini.svg
+            href: https://gemini.google.com
+            description: Google Gemini
+        - Perplexity:
+            icon: https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/perplexity-ai-icon.png
+            href: https://www.perplexity.ai
+            description: Perplexity AI
+        - Metube:
+            icon: metube.svg
+            href: https://metube.homelab.example.com
+            description: Youtube Downloader
+            siteMonitor: https://metube.homelab.example.com
+        - PairDrop:
+            icon: https://cdn.jsdelivr.net/gh/selfhst/icons/svg/pairdrop.svg
+            href: https://pairdrop.homelab.example.com
+            description: Local File Sharing
+            siteMonitor: http://pairdrop.pairdrop.svc.cluster.local
+        - Lihkg:
+            icon: https://play-lh.googleusercontent.com/ztTzXjfodzR-FpE1mrJHLj1JsoAp9CTdZBdljzROfhqjDvUNh-jK6gFkfxcB8z0eQA=w240-h480-rw
+            href: https://www.lihkg.com
+            description: Lihkg Forum
+
+  # 頂部 Widget 欄（顯示系統資訊、時間等）
+  widgets:
+    - logo:
+        icon: /images/icon.png
+    - search:
+        provider: google
+        target: _blank
+        showSearchSuggestions: true
+    - openmeteo:
+        label: Hong Kong
+        latitude: 22.3193
+        longitude: 114.1694
+        timezone: Asia/Hong_Kong
+        units: metric
+        cache: 10
+        format:
+          maximumFractionDigits: 1
+    - datetime:
+        text_size: md
+        format:
+          timeStyle: short
+          dateStyle: short
+          hour12: true
+    - longhorn:
+        expanded: true
+        total: false
+        labels: true
+        nodes: true
+    - kubernetes:
+        cluster:
+          show: true
+          cpu: true
+          memory: true
+          showLabel: true
+          label: HomeLab
+        nodes:
+          show: false
+
+  kubernetes:
+    mode: cluster
+  docker: {}

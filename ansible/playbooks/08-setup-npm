@@ -1,0 +1,12 @@
+---
+- name: Deploy NPM
+  hosts: localhost
+  gather_facts: no
+  
+  vars_files:
+    - ../inventory/group_vars/vault.yml
+    - ../inventory/group_vars/proxmox.yml
+  
+  roles:
+    - common
+    - npm

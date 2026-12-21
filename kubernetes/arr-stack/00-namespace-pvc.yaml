@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arr-stack
+---
+# Shared media storage — used by all *arr apps + qBittorrent
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-media-pv
+spec:
+  capacity:
+    storage: 500Gi
+  accessModes:
+    - ReadWriteMany          # NFS 支援多 pod 同時讀寫
+  persistentVolumeReclaimPolicy: Retain
+  nfs:
+    server: 10.20.40.10   # <-- 你的 NAS IP
+    path: /mnt/Pool1/data/arr-stack/media-pv    # <-- NAS 上的 NFS share path
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 500Gi
+  volumeName: nas-media-pv   # 綁定上面的 PV
+  storageClassName: ""       # 空字串 = 唔用 storageClass，直接綁 PV
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-confidential-pv
+spec:
+  capacity:
+    storage: 500Gi
+  accessModes:
+    - ReadWriteMany          # NFS 支援多 pod 同時讀寫
+  persistentVolumeReclaimPolicy: Retain
+  nfs:
+    server: 10.20.40.10   
+    path: /mnt/Pool1/data1000/confidential/arr-stack/confidential-pv  
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: confidential-pvc
+  namespace: arr-stack
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 500Gi
+  volumeName: nas-confidential-pv  
+  storageClassName: ""       

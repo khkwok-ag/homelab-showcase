@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: homebox
+  namespace: argocd
+spec:
+  project: argocd-homelab
+  source:
+    repoURL: https://github.com/example-user/homelab.git
+    targetRevision: main
+    path: kubernetes/homebox
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: homebox
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - CreateNamespace=true

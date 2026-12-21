@@ -1,0 +1,93 @@
+# ---------- Paperless-ngx Web ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paperless-web
+  namespace: paperless
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: paperless-web
+  template:
+    metadata:
+      labels:
+        app: paperless-web
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: docker.io/library/postgres:17-alpine
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h paperless-db -p 5432 -U paperless; do
+                echo waiting for postgres; sleep 2;
+              done
+      containers:
+        - name: paperless
+          image: ghcr.io/paperless-ngx/paperless-ngx:2.15
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: paperless-config
+            - secretRef:
+                name: paperless-secret
+          volumeMounts:
+            - name: data
+              mountPath: /usr/src/paperless/data
+            - name: media
+              mountPath: /usr/src/paperless/media
+            - name: export
+              mountPath: /usr/src/paperless/export
+            - name: consume
+              mountPath: /usr/src/paperless/consume
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "2", memory: "2Gi" }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: paperless-data-pvc
+        - name: media
+          persistentVolumeClaim:
+            claimName: paperless-media-pvc
+        - name: export
+          persistentVolumeClaim:
+            claimName: paperless-export-pvc
+        - name: consume
+          persistentVolumeClaim:
+            claimName: paperless-consume-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paperless-web
+  namespace: paperless
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.138
+spec:
+  type: LoadBalancer
+  selector:
+    app: paperless-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000

@@ -1,0 +1,31 @@
+---
+- name: Add NetBird GPG key
+  ansible.builtin.shell: |
+    curl -fsSL https://pkgs.netbird.io/debian/public.key | gpg --dearmor -o /etc/apt/keyrings/netbird.gpg
+  args:
+    creates: /etc/apt/keyrings/netbird.gpg
+
+- name: Add NetBird apt repo
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/netbird.list
+    content: |
+      deb [signed-by=/etc/apt/keyrings/netbird.gpg] https://pkgs.netbird.io/debian stable main
+    mode: "0644"
+
+- name: Install NetBird
+  ansible.builtin.apt:
+    name: netbird
+    state: present
+    update_cache: true
+
+- name: Start NetBird and connect
+  ansible.builtin.command:
+    cmd: "netbird up --setup-key {{ vault_netbird_setup_key }}"
+  environment:
+    NB_SETUP_KEY: "{{ vault_netbird_setup_key }}"   # ansible-vault
+
+- name: Enable NetBird service
+  ansible.builtin.service:
+    name: netbird
+    state: started
+    enabled: true

@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: stash  
+  namespace: argocd
+spec:
+  project: argocd-homelab
+  source:
+    repoURL: https://github.com/example-user/homelab.git 
+    targetRevision: HEAD
+    path: kubernetes/stash
+    directory:
+      exclude: 01-pv-pvc.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: stash
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true      
+    automated:
+      selfHeal: true
+      prune: true

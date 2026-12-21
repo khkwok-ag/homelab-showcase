@@ -1,0 +1,60 @@
+# 01-pv-pvc.yaml
+
+# --- Upload / Library PV ---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: immich-upload-pv
+spec:
+  capacity:
+    storage: 500Gi        # 改做你實際大細
+  accessModes:
+    - ReadWriteMany
+  nfs:
+    server: 10.20.40.10
+    path: /mnt/Pool1/data/immich/immich-2/library   # 改成你 TrueNAS 實際 path
+  persistentVolumeReclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-upload-pvc
+  namespace: immich
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 500Gi
+  volumeName: immich-upload-pv
+  storageClassName: ""
+
+---
+# --- External Photo Library PV ---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: immich-photos-pv
+spec:
+  capacity:
+    storage: 500Gi          # 改做你實際大細
+  accessModes:
+    - ReadOnlyMany
+  nfs:
+    server: 10.20.40.10
+    path: /mnt/Pool1/data/immich/albums   # 你 TrueNAS 嘅外置 photo library
+  persistentVolumeReclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-photos-pvc
+  namespace: immich
+spec:
+  accessModes:
+    - ReadOnlyMany
+  resources:
+    requests:
+      storage: 500Gi
+  volumeName: immich-photos-pv
+  storageClassName: ""

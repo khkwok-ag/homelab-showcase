@@ -1,0 +1,44 @@
+# Ansible secrets
+*.vault
+.vault_pass
+*.secret
+
+# Kubeconfig
+hermes-kubeconfig.yaml
+hermes-kubeconfig.yaml.*
+kubeconfig
+*.kubeconfig
+.kube/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.backup
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+*.swp
+
+# SSH keys
+*.pem
+*.key
+id_*
+
+#sealed-secrets-master-key.yaml
+sealed-secrets-master-key.yaml
+#MEGA VPN credential
+vpn-7-RLVzgQWR.conf
+
+# From vendor
+vendor/
+collections/
+
+# Local credentials
+.env
+.env.*
+!.env.example
+

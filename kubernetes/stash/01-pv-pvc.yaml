@@ -1,0 +1,43 @@
+# 01-pv-pvc.yaml
+---
+# --- External Content PV ---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: stash-content
+spec:
+  capacity:
+    storage: 10Ti       
+  accessModes:
+    - ReadOnlyMany
+  nfs:
+    server: 10.20.40.10
+    path: /mnt/Pool1/data1000/confidential/_av
+  persistentVolumeReclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stash-content-pvc
+  namespace: stash
+spec:
+  accessModes:
+    - ReadOnlyMany
+  resources:
+    requests:
+      storage: 10Ti
+  volumeName: stash-content
+  storageClassName: ""
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stash-config-pvc
+  namespace: stash
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 10Gi

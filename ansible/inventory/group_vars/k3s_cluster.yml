@@ -1,0 +1,71 @@
+# k3s VM 設定
+k3s_vm_template: 9000             # cloud-init template VMID
+k3s_vm_storage: "local-lvm"
+k3s_vm_bridge: "vmbr0"
+k3s_version: "v1.32.2+k3s1"      # 跟最新 stable
+
+# k3s server config (disable built-in，改用獨立安裝)
+
+k3s_server_extra_args: >-
+  --disable traefik
+  --disable servicelb
+  --flannel-backend=none
+  --disable-network-policy
+  
+# CNI: Cilium (裝完 k3s 之後另外裝)
+k3s_cluster_cidr: "10.42.0.0/16"  
+k3s_service_cidr: "10.43.0.0/16"
+
+# VM 規格
+k3s_master_vmid: 200
+k3s_master_hostname: "k3s-master"
+k3s_master_ip: "10.20.20.11/24"
+k3s_master_cores: 4
+k3s_master_memory: 4096
+k3s_master_disk: 60G
+
+k3s_master2_vmid: 208
+k3s_master2_node: "pve1"
+k3s_master2_hostname: "k3s-master2"
+k3s_master2_ip: "10.20.20.12/24"
+k3s_master2_cores: 2
+k3s_master2_memory: 4096
+k3s_master2_disk: "40G"
+
+k3s_master3_vmid: 209
+k3s_master3_node: "pve2"
+k3s_master3_hostname: "k3s-master3"
+k3s_master3_ip: "10.20.20.13/24"
+k3s_master3_cores: 2
+k3s_master3_memory: 4096
+k3s_master3_disk: "40G"
+
+k3s_worker1_vmid: 201
+k3s_worker1_hostname: "k3s-worker1"
+k3s_worker1_ip: "10.20.20.21/24"
+k3s_worker1_cores: 4
+k3s_worker1_memory: 8192
+k3s_worker1_disk: 250G
+
+k3s_worker2_vmid: 202
+k3s_worker2_hostname: "k3s-worker2"
+k3s_worker2_ip: "10.20.20.22/24"
+k3s_worker2_cores: 4
+k3s_worker2_memory: 8192
+k3s_worker2_disk: 250G
+
+k3s_worker3_vmid: 206
+k3s_worker3_node: "pve1"
+k3s_worker3_hostname: "k3s-worker3"
+k3s_worker3_ip: "10.20.20.23/24"
+k3s_worker3_cores: 4
+k3s_worker3_memory: 6144
+k3s_worker3_disk: 250G
+
+k3s_worker4_vmid: 207
+k3s_worker4_node: "pve2"
+k3s_worker4_hostname: "k3s-worker4"
+k3s_worker4_ip: "10.20.20.24/24"
+k3s_worker4_cores: 4
+k3s_worker4_memory: 6144
+k3s_worker4_disk: 250G

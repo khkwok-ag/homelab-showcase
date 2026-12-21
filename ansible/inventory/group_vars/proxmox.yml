@@ -1,0 +1,14 @@
+# Proxmox 設定
+pve_subscription_nag: true       # 關閉 subscription nag
+pve_no_subscription_repo: true   # 啟用 no-subscription repo
+
+# Network bridge
+pve_bridge: "vmbr0"
+pve_bridge_ports: "nic0"       # 改成你嘅實際 NIC name
+
+
+# 10G SFP+ bridge (for TrueNAS NFS)
+#pve_bridge_10g: "vmbr1"
+#pve_bridge_10g_ports: "enp6s0"   # 改成你嘅 SFP+ NIC name
+
+ansible_python_interpreter: /usr/bin/python3

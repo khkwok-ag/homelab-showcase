@@ -1,0 +1,79 @@
+# ------------------------------------------------------------
+# PostgreSQL
+# ------------------------------------------------------------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: docmost-postgres
+  namespace: docmost
+spec:
+  serviceName: docmost-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: docmost-postgres
+  template:
+    metadata:
+      labels:
+        app: docmost-postgres
+    spec:
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        appArmorProfile:
+          type: Unconfined
+      containers:
+        - name: postgres
+          image: postgres:18
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: "docmost"
+            - name: POSTGRES_USER
+              value: "docmost"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: docmost-secret
+                  key: POSTGRES_PASSWORD
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql
+          readinessProbe:
+            tcpSocket:
+              port: 5432
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 5432
+            initialDelaySeconds: 180
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: docmost-postgres-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: docmost-postgres
+  namespace: docmost
+spec:
+  selector:
+    app: docmost-postgres
+  ports:
+    - port: 5432
+      targetPort: 5432

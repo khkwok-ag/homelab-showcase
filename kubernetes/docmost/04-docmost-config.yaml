@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: docmost-config
+  namespace: docmost
+data:
+  APP_URL: "https://docmost.homelab.example.com"   # CHANGE to your real domain/IP
+  PORT: "3000"
+  STORAGE_DRIVER: "local"
+  FILE_UPLOAD_SIZE_LIMIT: "100mb"
+  FILE_IMPORT_SIZE_LIMIT: "100mb"
+  DISABLE_TELEMETRY: "true"

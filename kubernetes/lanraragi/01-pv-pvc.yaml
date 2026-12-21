@@ -1,0 +1,56 @@
+# 01-pv-pvc.yaml
+---
+# --- External Content PV ---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: lanraragi-content
+spec:
+  capacity:
+    storage: 200Gi         
+  accessModes:
+    - ReadOnlyMany
+  nfs:
+    server: 10.20.40.10
+    path: /mnt/Pool1/data1000/confidential/lanraragi/lanraragi-content  
+  persistentVolumeReclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lanraragi-content-pvc
+  namespace: lanraragi
+spec:
+  accessModes:
+    - ReadOnlyMany
+  resources:
+    requests:
+      storage: 200Gi
+  volumeName: lanraragi-content
+  storageClassName: ""
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lanraragi-database-pvc
+  namespace: lanraragi
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lanraragi-thumbnails-pvc
+  namespace: lanraragi
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 5Gi

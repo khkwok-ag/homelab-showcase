@@ -1,0 +1,68 @@
+---
+- name: Ensure curl and tar are installed
+  ansible.builtin.apt:
+    name:
+      - curl
+      - tar
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Download Cilium CLI if not present
+  ansible.builtin.shell: |
+    set -e
+    if [ ! -x /usr/local/bin/cilium ]; then
+      CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+      CLI_ARCH=amd64
+      if [ "$(uname -m)" = "aarch64" ]; then CLI_ARCH=arm64; fi
+      curl -L --fail --remote-name-all \
+        https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${CLI_ARCH}.tar.gz{,.sha256sum}
+      sha256sum --check cilium-linux-${CLI_ARCH}.tar.gz.sha256sum
+      sudo tar xzvfC cilium-linux-${CLI_ARCH}.tar.gz /usr/local/bin
+      rm cilium-linux-${CLI_ARCH}.tar.gz{,.sha256sum}
+    fi
+  args:
+    executable: /bin/bash
+  when:
+    - inventory_hostname in groups['server']
+    - ansible_facts['os_family'] == "Debian"
+
+- name: Ensure .kube directory exists for ubuntu
+  ansible.builtin.file:
+    path: /home/ubuntu/.kube
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: "0700"
+  when: inventory_hostname in groups['server']
+
+- name: Copy kubeconfig for ubuntu user
+  ansible.builtin.copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: /home/ubuntu/.kube/config
+    owner: ubuntu
+    group: ubuntu
+    mode: "0600"
+    remote_src: true
+  when: inventory_hostname in groups['server']
+
+- name: Install Cilium (using CLI)
+  ansible.builtin.shell: |
+    set -e
+    export KUBECONFIG=/home/ubuntu/.kube/config
+    cilium install \
+      --set ipam.operator.clusterPoolIPv4PodCIDRList="{{ k3s_cluster_cidr }}"
+  args:
+    executable: /bin/bash
+  when: inventory_hostname in groups['server']
+
+- name: Wait for Cilium pods to be ready
+  ansible.builtin.shell: |
+    export KUBECONFIG=/home/ubuntu/.kube/config
+    kubectl -n kube-system wait pod -l k8s-app=cilium --for=condition=Ready --timeout=300s
+  args:
+    executable: /bin/bash
+  when: inventory_hostname in groups['server']
+
+
+  

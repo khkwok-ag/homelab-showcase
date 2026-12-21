@@ -1,0 +1,144 @@
+---
+- name: Create LXC Containers (Pi-hole + NetBird + Npm)
+  hosts: proxmox
+  gather_facts: false
+
+  vars_files:
+    - ../inventory/group_vars/vault.yml
+    - ../inventory/group_vars/proxmox.yml
+    - ../inventory/group_vars/lxc.yml
+
+  tasks:
+    - name: Download Debian 12 LXC template
+      community.proxmox.proxmox_template:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        storage: local
+        template: debian-12-standard_12.12-1_amd64.tar.zst
+        content_type: vztmpl
+        state: present
+
+    - name: Create Pi-hole LXC
+      community.proxmox.proxmox:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ pihole_vmid }}"
+        hostname: "{{ pihole_hostname }}"
+        ostemplate: "{{ lxc_ostemplate }}"
+        disk_volume:
+          storage: "{{ lxc_storage }}"
+          size: "{{ lxc_disk_size }}"
+        cores: "{{ pihole_cores }}"
+        memory: "{{ pihole_memory }}"
+        swap: "{{ lxc_swap }}"
+        netif:
+          net0: "name=eth0,bridge={{ pve_bridge }},ip={{ pihole_ip }},gw={{ gateway }}"
+        nameserver: "{{ gateway }}"
+        searchdomain: "{{ domain }}"
+        unprivileged: "{{ lxc_unprivileged }}"
+        onboot: "{{ lxc_onboot }}"
+        pubkey: "{{ ssh_public_key }}"
+        state: present
+
+    - name: Start Pi-hole LXC
+      community.proxmox.proxmox:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ pihole_vmid }}"
+        state: started
+
+    - name: Create NetBird LXC
+      community.proxmox.proxmox:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ netbird_vmid }}"
+        hostname: "{{ netbird_hostname }}"
+        ostemplate: "{{ lxc_ostemplate }}"
+        disk_volume:
+          storage: "{{ lxc_storage }}"
+          size: "{{ lxc_disk_size }}"
+        cores: "{{ netbird_cores }}"
+        memory: "{{ netbird_memory }}"
+        swap: "{{ lxc_swap }}"
+        netif:
+          net0: "name=eth0,bridge={{ pve_bridge }},ip={{ netbird_ip }},gw={{ gateway }}"
+        nameserver: "{{ gateway }}"
+        searchdomain: "{{ domain }}"
+        unprivileged: "{{ lxc_unprivileged }}"
+        onboot: "{{ lxc_onboot }}"
+        pubkey: "{{ ssh_public_key }}"
+        state: present
+
+    - name: Start NetBird LXC
+      community.proxmox.proxmox:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ netbird_vmid }}"
+        state: started
+
+    - name: Create NPM LXC
+      community.proxmox.proxmox:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ npm_vmid }}"
+        hostname: "{{ npm_hostname }}"
+        ostemplate: "{{ lxc_ostemplate }}"
+        disk_volume:
+          storage: "{{ lxc_storage }}"
+          size: "{{ lxc_disk_size }}"
+        cores: "{{ npm_cores }}"
+        memory: "{{ npm_memory }}"
+        swap: "{{ lxc_swap }}"
+        netif:
+          net0: "name=eth0,bridge={{ pve_bridge }},ip={{ npm_ip }},gw={{ gateway }}"
+        nameserver: "{{ gateway }}"
+        searchdomain: "{{ domain }}"
+        unprivileged: "{{ lxc_unprivileged }}"
+        onboot: "{{ lxc_onboot }}"
+        pubkey: "{{ ssh_public_key }}"
+        state: present
+
+    - name: Start NPM LXC
+      community.proxmox.proxmox:
+        node: "{{ pve_node }}"
+        api_host: "{{ pve_api_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_token_id: "{{ pve_api_token_id }}"
+        api_token_secret: "{{ pve_api_token_secret }}"
+        validate_certs: false
+        vmid: "{{ npm_vmid }}"
+        state: started
+
+    - name: Wait for LXCs to be reachable
+      ansible.builtin.wait_for:
+        host: "{{ item }}"
+        port: 22
+        timeout: 60
+      loop:
+        - "{{ pihole_ip.split('/')[0] }}"
+        - "{{ netbird_ip.split('/')[0] }}"
+        - "{{ npm_ip.split('/')[0] }}"

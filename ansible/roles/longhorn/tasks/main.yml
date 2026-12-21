@@ -1,0 +1,60 @@
+---
+# 所有 k3s 節點：iscsi 依賴
+- name: Ensure open-iscsi is installed (Debian/Ubuntu)
+  ansible.builtin.apt:
+    name: open-iscsi
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Enable and start iscsid service
+  ansible.builtin.service:
+    name: iscsid
+    state: started
+    enabled: true
+  when: ansible_facts['os_family'] == "Debian"
+
+
+# 只喺 master（server group）裝 Longhorn Helm chart
+
+- name: Add Longhorn Helm repo
+  ansible.builtin.command: >
+    helm repo add longhorn https://charts.longhorn.io
+  args:
+    creates: /tmp/longhorn-helm-repo-added
+  register: helm_repo_add
+  changed_when: "'has been added' in helm_repo_add.stdout"
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: inventory_hostname in groups['server']
+
+- name: Mark Longhorn Helm repo as added
+  ansible.builtin.file:
+    path: /tmp/longhorn-helm-repo-added
+    state: touch
+  when:
+    - inventory_hostname in groups['server']
+    - helm_repo_add is changed
+
+- name: Helm repo update
+  ansible.builtin.command: >
+    helm repo update
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: inventory_hostname in groups['server']
+
+- name: Ensure longhorn-system namespace exists
+  ansible.builtin.command: >
+    kubectl create namespace longhorn-system
+  register: ns_create
+  failed_when: ns_create.rc not in [0, 1]
+  changed_when: ns_create.rc == 0
+  when: inventory_hostname in groups['server']
+
+- name: Install or upgrade Longhorn via Helm
+  ansible.builtin.command: >
+    helm upgrade --install longhorn longhorn/longhorn
+    --namespace longhorn-system
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: inventory_hostname in groups['server']

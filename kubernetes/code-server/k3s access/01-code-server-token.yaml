@@ -1,0 +1,9 @@
+# code-server-token.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: code-server-token
+  namespace: code-server
+  annotations:
+    kubernetes.io/service-account.name: code-server
+type: kubernetes.io/service-account-token

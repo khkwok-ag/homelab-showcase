@@ -1,0 +1,28 @@
+---
+- name: Test community.proxmox collection
+  hosts: localhost
+  gather_facts: false
+
+  tasks:
+    - name: Try community.proxmox.proxmox_kvm import
+      community.proxmox.proxmox_kvm:
+        api_host: "dummy"
+        api_user: "dummy"
+        api_token_id: "dummy"
+        api_token_secret: "dummy"
+        vmid: 0
+        state: current
+      check_mode: true
+      ignore_errors: true
+
+- name: Test kubernetes.core collection
+  hosts: localhost
+  gather_facts: false
+
+  tasks:
+    - name: Try kubernetes.core.helm_repository import
+      kubernetes.core.helm_repository:
+        name: testrepo
+        repo_url: https://example.com/helm
+      check_mode: true
+      ignore_errors: true

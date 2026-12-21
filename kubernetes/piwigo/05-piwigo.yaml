@@ -1,0 +1,84 @@
+# Piwigo Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: piwigo
+  namespace: piwigo
+  labels:
+    app: piwigo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: piwigo
+  template:
+    metadata:
+      labels:
+        app: piwigo
+    spec:
+      containers:
+        - name: piwigo
+          image: lscr.io/linuxserver/piwigo:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: "Asia/Hong_Kong"
+          ports:
+            - containerPort: 80
+              name: http
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: gallery
+              mountPath: /config/www/_data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 40
+            periodSeconds: 30
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: piwigo-config-pvc
+        - name: gallery
+          persistentVolumeClaim:
+            claimName: piwigo-gallery-pvc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: piwigo
+  namespace: piwigo
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 10.20.20.137
+spec:
+  type: LoadBalancer
+  selector:
+    app: piwigo
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+    - name: https
+      port: 443
+      targetPort: 443
