@@ -2,6 +2,16 @@
 
 GitOps-managed homelab running on a 3-node Proxmox VE cluster (`pve` MinisForum MS-01 + `pve1` + `pve2`) with OPNsense HA VLAN segmentation, K3s HA, and ArgoCD.
 
+> **Note:** This is a sanitized public showcase of my production-style homelab infrastructure. All secrets, SealedSecrets, Ansible Vault files, private keys, personal identifiers, and real IP ranges have been removed or replaced with placeholder values.
+
+## Key Engineering Highlights
+
+- **Network Segmentation & High Availability**: Designed a 4-VLAN architecture (`MGMT`, `K8S`, `INFRA_DMZ`, `Storage`) on an 802.1Q 10G switch with **OPNsense CARP HA** firewalls, strict least-privilege inter-VLAN rules, and **NetBird** mesh VPN for private management access.
+- **Resilient Virtualization & Kubernetes Platform**: Operated a **3-node Proxmox VE + Ceph** cluster hosting a **7-node K3s HA cluster** (3 etcd/control-plane masters with `kube-vip` + 4 workers), **Cilium eBPF** networking/Hubble observability, and **MetalLB L2** load balancing.
+- **Zero-Trust Identity & Edge Security**: Implemented **Authentik two-layer SSO** (Forward Auth + OIDC with group-based RBAC) and **Headlamp × Authentik OIDC** backed by Kubernetes API Server OIDC, plus **HA Cloudflare Tunnel** (`cloudflared` on LXC + K3s) while keeping all core infrastructure strictly internal.
+- **GitOps, Secrets & Disaster Recovery**: Managed 25+ workloads declaratively with **ArgoCD** (App-of-Apps), encrypted credentials via **SealedSecrets** / **Infisical** / **Vaultwarden**, and automated **Proxmox `vzdump` snapshots + Longhorn S3 backups (TrueNAS Garage)** with documented runbooks.
+- **Least-Privilege AI Agent Operations**: Built a 24/7 operations assistant (`Hermes`) with scoped **k3s RBAC** (`hermes-operator`), **Proxmox API token** (`HermesOps`), **forced-command SSH upgrade wrappers**, automated Git documentation sync, and daily health/release checks delivered to Discord.
+
 ## Overview
 
 | Layer | Technology |
